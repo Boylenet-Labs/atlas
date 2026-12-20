@@ -225,6 +225,12 @@ def test_n1_non_pci_and_ancestor_walk_netdevs(tmp_path: object, monkeypatch: obj
     (eth_hv / "device").symlink_to(vmbus_dev)
     (eth_hv / "mtu").write_text("1500\n", encoding="utf-8")
 
+    # 4. N4: regular file (bonding_masters) and pure software netdev (bond0, no device symlink).
+    (sys_net / "bonding_masters").write_text("bond0\n", encoding="utf-8")
+    bond0 = sys_net / "bond0"
+    bond0.mkdir()
+    (bond0 / "mtu").write_text("1500\n", encoding="utf-8")
+
     pcie, nics = probe_local_fabric_passive(sys_net_root=sys_net)
     assert {d["bdf"] for d in pcie} == {"0000:00:03.0", "0000:00:0d.0"}
     assert len(nics) == 3
@@ -235,6 +241,7 @@ def test_n1_non_pci_and_ancestor_walk_netdevs(tmp_path: object, monkeypatch: obj
 
     nonpci_nics = [n for n in nics if n["device_ref"].startswith("nonpci-")]
     assert len(nonpci_nics) == 1
+    assert nonpci_nics[0]["mptcp_eligible"] is False
     assert nonpci_nics[0]["probe_envelope"]["status"] == "COULD_NOT_LOOK"
     assert nonpci_nics[0]["probe_envelope"]["count"] is None
     assert "No PCI ancestor" in nonpci_nics[0]["probe_envelope"]["error_reason"]

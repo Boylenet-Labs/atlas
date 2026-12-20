@@ -563,7 +563,11 @@ def probe_local_fabric_passive(
     kept_ifnames = [n for n in all_netdevs if not _is_virtual_noise_ifname(n)]
     for ifname in kept_ifnames:
         if_dir = net_root / ifname
+        if not if_dir.is_dir():
+            continue
         dev_link = if_dir / "device"
+        if not dev_link.is_symlink():
+            continue
         nic_id = hash_identifier(ifname, prefix="nic", salt=salt)
 
         mtu_raw = _read_text_opt(if_dir / "mtu")
@@ -596,7 +600,7 @@ def probe_local_fabric_passive(
                     "link_speed_gbps": speed_gbps,
                     "mtu_bytes": mtu_bytes,
                     "xdp_native_supported": None,
-                    "mptcp_eligible": True,
+                    "mptcp_eligible": False,
                     "rlimit_memlock": dict(rlimit),
                     "rdma": None,
                     "usbc_dbc": None,
