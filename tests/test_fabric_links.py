@@ -128,11 +128,24 @@ def test_b2_missing_rdma_command_reports_could_not_look(
     assert isinstance(tmp_path, Path)
     assert isinstance(monkeypatch, pytest.MonkeyPatch)
 
+    # Use a synthetic PCI netdev so VMBus-only CI runners still exercise the RDMA branch.
+    sys_net = tmp_path / "sys" / "class" / "net"
+    sys_net.mkdir(parents=True)
+    pci_dev = tmp_path / "sys" / "devices" / "pci0000:00" / "0000:00:03.0"
+    pci_dev.mkdir(parents=True)
+    (pci_dev / "vendor").write_text("0x1af4\n", encoding="utf-8")
+    (pci_dev / "device").write_text("0x1000\n", encoding="utf-8")
+    (pci_dev / "class").write_text("0x020000\n", encoding="utf-8")
+    eth0 = sys_net / "eth0"
+    eth0.mkdir()
+    (eth0 / "device").symlink_to(pci_dev)
+    (eth0 / "mtu").write_text("1500\n", encoding="utf-8")
+
     def _fail_rdma(*args: object, **kwargs: object) -> object:
         raise FileNotFoundError("rdma")
 
     monkeypatch.setattr(subprocess, "run", _fail_rdma)
-    _pcie, nics = probe_local_fabric_passive()
+    _pcie, nics = probe_local_fabric_passive(sys_net_root=sys_net)
     assert nics
     env = nics[0]["probe_envelope"]
     assert env["status"] == "COULD_NOT_LOOK"
@@ -152,16 +165,38 @@ def test_ibv_devinfo_ib_word_boundary() -> None:
     assert hca.gid_table[0]["roce_version"] == "UNKNOWN"
 
 
-def test_b8_device_ref_keyed_on_bdf_ignores_virtual_netdevs() -> None:
+def test_b8_device_ref_keyed_on_bdf_ignores_virtual_netdevs(tmp_path: object) -> None:
+    from pathlib import Path
+
     from atlas.probes.fabric_links import _is_virtual_noise_ifname, probe_local_fabric_passive
 
+    assert isinstance(tmp_path, Path)
     assert _is_virtual_noise_ifname("cni0") is True
     assert _is_virtual_noise_ifname("wg-fleet") is True
     assert _is_virtual_noise_ifname("tailscale0") is True
     assert _is_virtual_noise_ifname("virbr0") is True
     assert _is_virtual_noise_ifname("eth0") is False
-    pcie, nics = probe_local_fabric_passive()
+
+    # Synthetic sysfs avoids depending on host runner NIC bus type (e.g., VMBus vs PCI).
+    sys_net = tmp_path / "sys" / "class" / "net"
+    sys_net.mkdir(parents=True)
+    pci_dev = tmp_path / "sys" / "devices" / "pci0000:00" / "0000:00:03.0"
+    pci_dev.mkdir(parents=True)
+    (pci_dev / "vendor").write_text("0x1af4\n", encoding="utf-8")
+    (pci_dev / "device").write_text("0x1000\n", encoding="utf-8")
+    (pci_dev / "class").write_text("0x020000\n", encoding="utf-8")
+    eth0 = sys_net / "eth0"
+    eth0.mkdir()
+    (eth0 / "device").symlink_to(pci_dev)
+    (eth0 / "mtu").write_text("1500\n", encoding="utf-8")
+    for noise_name in ("cni0", "wg-fleet", "tailscale0", "virbr0"):
+        noise_dir = sys_net / noise_name
+        noise_dir.mkdir()
+        (noise_dir / "device").symlink_to(pci_dev)
+
+    pcie, nics = probe_local_fabric_passive(sys_net_root=sys_net)
     assert pcie and nics
+    assert len(nics) == 1
     for dev in pcie:
         expected_ref = f"pci-{dev['bdf'].replace(':', '-').replace('.', '-')}"
         assert dev["device_ref"] == expected_ref
@@ -212,7 +247,8 @@ def test_n1_non_pci_and_ancestor_walk_netdevs(tmp_path: object, monkeypatch: obj
     (usb_pci / "vendor").write_text("0x8086\n", encoding="utf-8")
     (usb_pci / "device").write_text("0x7ec0\n", encoding="utf-8")
     (usb_pci / "class").write_text("0x0c0330\n", encoding="utf-8")
-    eth_u = sys_net / "enx000102030405"
+    # Explicitly locally-administered IEEE 02 dummy MAC prefix.
+    eth_u = sys_net / "enx02005e005301"
     eth_u.mkdir()
     (eth_u / "device").symlink_to(usb_dev)
     (eth_u / "mtu").write_text("1500\n", encoding="utf-8")

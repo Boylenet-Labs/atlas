@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+title: "Boylenet Atlas"
+message: "If you use this software, please cite it using the metadata from this file."
+type: software
+version: "0.1.0"
+date-released: "2026-12-20"
+license: Apache-2.0
+repository-code: "https://github.com/Boylenet-Labs/atlas"
+url: "https://github.com/Boylenet-Labs/atlas"
+abstract: "Unified hardware capability, topology reconciliation, and OPSEC-sanitized manifest prototype (atlas.v1)."
+keywords:
+  - hardware
+  - topology
+  - numa
+  - gpu
+  - npu
+  - rdma
+  - opsec
+  - json-schema
+authors:
+  - family-names: Boyle
+    given-names: Matthew
+    email: "132790785+mcboyle@users.noreply.github.com"
