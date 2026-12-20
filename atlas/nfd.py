@@ -14,7 +14,8 @@ def _label_val(raw: object) -> str:
     if isinstance(raw, bool):
         return "true" if raw else "false"
     cleaned = _SAFE_VAL_RE.sub("-", str(raw).strip()).strip("-._")
-    return cleaned[:63] if cleaned else "unknown"
+    cleaned = cleaned[:63].rstrip("-._")
+    return cleaned if cleaned else "unknown"
 
 
 def export_node_nfd(node: Mapping[str, Any]) -> dict[str, Any]:

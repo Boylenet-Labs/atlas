@@ -114,3 +114,147 @@ def test_pairwise_links_anonymous_node_ids_and_status() -> None:
     assert lnk["effective_mtu_bytes"] == 1500
     assert lnk["memlock_ready"] is False
     assert lnk["reachability_status"] == "BLOCKED_MEMLOCK"
+
+
+def test_b2_missing_rdma_command_reports_could_not_look(
+    tmp_path: object, monkeypatch: object
+) -> None:
+    import subprocess
+    from pathlib import Path
+
+    import pytest
+    from atlas.probes.fabric_links import probe_local_fabric_passive
+
+    assert isinstance(tmp_path, Path)
+    assert isinstance(monkeypatch, pytest.MonkeyPatch)
+
+    def _fail_rdma(*args: object, **kwargs: object) -> object:
+        raise FileNotFoundError("rdma")
+
+    monkeypatch.setattr(subprocess, "run", _fail_rdma)
+    _pcie, nics = probe_local_fabric_passive()
+    assert nics
+    env = nics[0]["probe_envelope"]
+    assert env["status"] == "COULD_NOT_LOOK"
+    assert env["count"] is None
+    assert env["error_reason"]
+    assert env["positive_control"]["passed"] is False
+
+
+def test_ibv_devinfo_ib_word_boundary() -> None:
+    raw = (
+        "hca_id:\tmlx5_0\n"
+        "\tport:\t1\n"
+        "\t\tactive_mtu:\t4096\n"
+        "\t\tGID[  0] = fe80:" + "0000:0000:0000:0202:c9ff:fe00:0001, compatible_mode\n"
+    )
+    hca = parse_ibv_devinfo(raw)[0]
+    assert hca.gid_table[0]["roce_version"] == "UNKNOWN"
+
+
+def test_b8_device_ref_keyed_on_bdf_ignores_virtual_netdevs() -> None:
+    from atlas.probes.fabric_links import _is_virtual_noise_ifname, probe_local_fabric_passive
+
+    assert _is_virtual_noise_ifname("cni0") is True
+    assert _is_virtual_noise_ifname("wg-fleet") is True
+    assert _is_virtual_noise_ifname("tailscale0") is True
+    assert _is_virtual_noise_ifname("virbr0") is True
+    assert _is_virtual_noise_ifname("eth0") is False
+    pcie, nics = probe_local_fabric_passive()
+    assert pcie and nics
+    for dev in pcie:
+        expected_ref = f"pci-{dev['bdf'].replace(':', '-').replace('.', '-')}"
+        assert dev["device_ref"] == expected_ref
+
+
+def test_n1_non_pci_and_ancestor_walk_netdevs(tmp_path: object, monkeypatch: object) -> None:
+    import subprocess
+    from pathlib import Path
+
+    import pytest
+    from atlas.probes.fabric_links import probe_local_fabric_passive
+
+    assert isinstance(tmp_path, Path)
+    assert isinstance(monkeypatch, pytest.MonkeyPatch)
+
+    # Mock `rdma link show` cleanly exiting 0 with no HCAs.
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *args, **kwargs: subprocess.CompletedProcess(args[0], 0, stdout="", stderr=""),
+    )
+
+    sys_net = tmp_path / "sys" / "class" / "net"
+    sys_net.mkdir(parents=True)
+
+    # 1. KVM virtio_net whose `device` symlink points to virtio0 under a PCI BDF parent.
+    virtio_pci = tmp_path / "sys" / "devices" / "pci0000:00" / "0000:00:03.0"
+    virtio_dev = virtio_pci / "virtio0"
+    virtio_drv = tmp_path / "sys" / "bus" / "virtio" / "drivers" / "virtio_net"
+    virtio_drv.mkdir(parents=True)
+    virtio_dev.mkdir(parents=True)
+    (virtio_dev / "driver").symlink_to(virtio_drv)
+    (virtio_pci / "vendor").write_text("0x1af4\n", encoding="utf-8")
+    (virtio_pci / "device").write_text("0x1000\n", encoding="utf-8")
+    (virtio_pci / "class").write_text("0x020000\n", encoding="utf-8")
+    eth_v = sys_net / "ens3"
+    eth_v.mkdir()
+    (eth_v / "device").symlink_to(virtio_dev)
+    (eth_v / "mtu").write_text("1500\n", encoding="utf-8")
+
+    # 2. USB Ethernet nested under a PCI xHCI controller.
+    usb_pci = tmp_path / "sys" / "devices" / "pci0000:00" / "0000:00:0d.0"
+    usb_dev = usb_pci / "usb2" / "2-1" / "2-1:1.0"
+    usb_drv = tmp_path / "sys" / "bus" / "usb" / "drivers" / "r8152"
+    usb_drv.mkdir(parents=True)
+    usb_dev.mkdir(parents=True)
+    (usb_dev / "driver").symlink_to(usb_drv)
+    (usb_pci / "vendor").write_text("0x8086\n", encoding="utf-8")
+    (usb_pci / "device").write_text("0x7ec0\n", encoding="utf-8")
+    (usb_pci / "class").write_text("0x0c0330\n", encoding="utf-8")
+    eth_u = sys_net / "enx000102030405"
+    eth_u.mkdir()
+    (eth_u / "device").symlink_to(usb_dev)
+    (eth_u / "mtu").write_text("1500\n", encoding="utf-8")
+
+    # 3. Truly non-PCI VMBus netdev (no PCI ancestor anywhere).
+    vmbus_dev = tmp_path / "sys" / "devices" / "LNXSYSTM:00" / "vmbus_0"
+    vmbus_dev.mkdir(parents=True)
+    eth_hv = sys_net / "eth_hv0"
+    eth_hv.mkdir()
+    (eth_hv / "device").symlink_to(vmbus_dev)
+    (eth_hv / "mtu").write_text("1500\n", encoding="utf-8")
+
+    pcie, nics = probe_local_fabric_passive(sys_net_root=sys_net)
+    assert {d["bdf"] for d in pcie} == {"0000:00:03.0", "0000:00:0d.0"}
+    assert len(nics) == 3
+
+    by_ref = {n["device_ref"]: n for n in nics}
+    assert by_ref["pci-0000-00-03-0"]["transport_class"] == "VIRTUAL_NIC"
+    assert by_ref["pci-0000-00-0d-0"]["transport_class"] == "ETHERNET"
+
+    nonpci_nics = [n for n in nics if n["device_ref"].startswith("nonpci-")]
+    assert len(nonpci_nics) == 1
+    assert nonpci_nics[0]["probe_envelope"]["status"] == "COULD_NOT_LOOK"
+    assert nonpci_nics[0]["probe_envelope"]["count"] is None
+    assert "No PCI ancestor" in nonpci_nics[0]["probe_envelope"]["error_reason"]
+
+    # Full NodeManifest with non-PCI COULD_NOT_LOOK NIC must pass semantic + schema validation.
+    import copy
+    import json
+
+    from atlas.schema import stamp_node_fingerprints, validate_manifest
+
+    sample = json.loads(
+        (
+            Path(__file__).resolve().parent.parent
+            / "examples"
+            / "sample_heterogeneous_cluster.json"
+        ).read_text(encoding="utf-8")
+    )
+    node = copy.deepcopy(sample["nodes"][2])
+    node["pcie_devices"] = pcie
+    node["network_interfaces"] = nics
+    node = stamp_node_fingerprints(node)
+    rep = validate_manifest(node, semantic_checks=True, verify_fingerprints=True)
+    assert rep.valid, rep.errors

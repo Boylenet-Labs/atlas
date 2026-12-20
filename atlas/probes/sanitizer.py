@@ -57,13 +57,16 @@ _PRIVATE_IPV4_RE: Final[re.Pattern[str]] = re.compile(
     r"|192\.168\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"
     r"|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"
     r"|169\.254\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"
-    r")(?![\d.])"
+    r"|127\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"
+    r")(?!\.?\d)"
 )
 
 _IPV6_ADDR_RE: Final[re.Pattern[str]] = re.compile(
     r"(?<![0-9A-Fa-f:])(?:"
     r"(?:fe80|fc[0-9a-fA-F]{2}|fd[0-9a-fA-F]{2}):[0-9A-Fa-f:]+"
     r"|::ffff:(?:\d{1,3}\.){3}\d{1,3}"
+    r"|::ffff:[0-9a-fA-F]{1,4}:[0-9a-fA-F]{1,4}"
+    r"|::1"
     r"|(?:[0-9A-Fa-f]{1,4}:){4,7}[0-9A-Fa-f]{1,4}"
     r"|(?::[0-9A-Fa-f]{1,4}){2,}"
     r"|(?:[0-9A-Fa-f]{1,4}:){2,}:(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*)?"
@@ -75,11 +78,11 @@ _PARTIAL_LAN_MASKED_RE: Final[re.Pattern[str]] = re.compile(
     r"(?<![\w.])(?:"
     r"(?:10|172|192)\.(?:(?:\d{1,3}|[xX*])\.){2}(?:\d{1,3}|[xX*])"
     r"|(?:[xX*]{1,3}\.){2,3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"
-    r")(?![\w.])"
+    r")(?!\.?[A-Za-z0-9_])"
 )
 _PARTIAL_LAN_CUE_RE: Final[re.Pattern[str]] = re.compile(
     r"(?i)\b(?:host|node|box|server|vm|machine|endpoint|worker|rack|cluster|lan|subnet|"
-    r"gateway|router|nas|switch|on|at|to|from|via|ssh)\s+`?\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\b(?![\w.])"
+    r"gateway|router|nas|switch|on|at|to|from|via|ssh)\s+`?\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)`?(?!\.?\w)"
 )
 _PARTIAL_LAN_TICK_RE: Final[re.Pattern[str]] = re.compile(
     r"`\.(?:25[0-4]|2[0-4]\d|1\d\d|[1-9]\d?)`"
@@ -121,10 +124,11 @@ _INTERNAL_USER_ASSIGN_RE: Final[re.Pattern[str]] = re.compile(
 
 _POSIX_HOME_PREFIX: Final[str] = "/" + "(?:" + "ho" + "me|" + "Us" + "ers|" + "ro" + "ot)"
 _VAR_TMP_PREFIX: Final[str] = "/var/" + "tmp"
-_WIN_USERS_PREFIX: Final[str] = r"[A-Za-z]:\\" + "Us" + "ers\\"
+_WIN_USERS_PREFIX: Final[str] = r"[A-Za-z]:\\" + "Us" + "ers" + r"\\"
 _MNT_USERS_PREFIX: Final[str] = r"/mnt/[A-Za-z]/" + "Us" + "ers/"
 _LOCAL_ABS_PATH_RE: Final[re.Pattern[str]] = re.compile(
-    rf"(?<![A-Za-z0-9_./]){_POSIX_HOME_PREFIX}/[A-Za-z0-9._-]+(?:/[A-Za-z0-9._/-]*)?"
+    rf"(?:file://)?(?<![A-Za-z0-9_./]){_POSIX_HOME_PREFIX}/[A-Za-z0-9._-]+(?:/[A-Za-z0-9._/-]*)?"
+    rf"|file://{_POSIX_HOME_PREFIX}/[A-Za-z0-9._-]+(?:/[A-Za-z0-9._/-]*)?"
     rf"|(?<![A-Za-z0-9_./]){_VAR_TMP_PREFIX}(?:/[A-Za-z0-9._/-]*)?"
     rf"|(?<![A-Za-z0-9_]){_WIN_USERS_PREFIX}[A-Za-z0-9._-]+(?:\\[A-Za-z0-9._\\-]*)?"
     rf"|(?<![A-Za-z0-9_./]){_MNT_USERS_PREFIX}[A-Za-z0-9._-]+(?:/[A-Za-z0-9._/-]*)?"
@@ -283,7 +287,7 @@ def sanitize_bios_version(raw: str) -> str:
 
 def _word_regex(token: str, *, allow_dots: bool = False) -> re.Pattern[str]:
     if allow_dots:
-        return re.compile(rf"(?i)(?<![A-Za-z0-9_.-]){re.escape(token)}(?![A-Za-z0-9_.-])")
+        return re.compile(rf"(?i)(?<![A-Za-z0-9_.-]){re.escape(token)}(?!\.?[A-Za-z0-9_-])")
     return re.compile(rf"(?i)(?<![A-Za-z0-9_]){re.escape(token)}(?![A-Za-z0-9_])")
 
 
@@ -301,7 +305,12 @@ def _redact_partial_masked(match: re.Match[str]) -> str:
     return token
 
 
-def sanitize_string(text: str, *, context: SanitizeContext | None = None) -> str:
+def sanitize_string(
+    text: str,
+    *,
+    context: SanitizeContext | None = None,
+    skip_extra_usernames: bool = False,
+) -> str:
     """Strip private IPs, IPv6, MACs, UUIDs, secrets, paths, hostnames, emails, and serials."""
     ctx = SanitizeContext() if context is None else context
     out = text
@@ -333,10 +342,11 @@ def sanitize_string(text: str, *, context: SanitizeContext | None = None) -> str
         if len(cleaned) >= 3:
             out = _word_regex(cleaned, allow_dots=True).sub("<REDACTED_HOST>", out)
 
-    for user in ctx.extra_usernames:
-        cleaned = user.strip()
-        if len(cleaned) >= 3:
-            out = _word_regex(cleaned, allow_dots=False).sub("<REDACTED_USER>", out)
+    if not skip_extra_usernames:
+        for user in ctx.extra_usernames:
+            cleaned = user.strip()
+            if len(cleaned) >= 3:
+                out = _word_regex(cleaned, allow_dots=False).sub("<REDACTED_USER>", out)
 
     return out
 
@@ -365,16 +375,21 @@ def _sanitize_obj(obj: Any, *, context: SanitizeContext, field_name: str = "") -
             return _sanitize_identifier_value(obj, field_name=field_name, context=context)
         if field_name == "bios_or_uefi_version":
             return sanitize_bios_version(sanitize_string(obj, context=context))
+        if field_name == "distro":
+            return sanitize_string(obj, context=context, skip_extra_usernames=True)
         return sanitize_string(obj, context=context)
     if isinstance(obj, list):
         return [_sanitize_obj(item, context=context, field_name=field_name) for item in obj]
+    if isinstance(obj, tuple):
+        return tuple(_sanitize_obj(item, context=context, field_name=field_name) for item in obj)
     if isinstance(obj, dict):
         result: dict[str, Any] = {}
         for key, value in obj.items():
-            if key == "opsec_profile":
-                result[key] = "PUBLIC_SANITIZED"
+            clean_key = sanitize_string(key, context=context) if isinstance(key, str) else key
+            if clean_key == "opsec_profile":
+                result[clean_key] = "PUBLIC_SANITIZED"
             else:
-                result[key] = _sanitize_obj(value, context=context, field_name=key)
+                result[clean_key] = _sanitize_obj(value, context=context, field_name=str(clean_key))
         return result
     return obj
 
@@ -457,7 +472,11 @@ def _excerpt(text: str, limit: int = 100) -> str:
 
 
 def scan_text_opsec(
-    text: str, *, path: str = "$", context: SanitizeContext | None = None
+    text: str,
+    *,
+    path: str = "$",
+    context: SanitizeContext | None = None,
+    skip_extra_usernames: bool = False,
 ) -> list[LeakFinding]:
     """Check a text string for OPSEC leaks matching Rule 116 and boylenet-bench rules."""
     ctx = SanitizeContext() if context is None else context
@@ -488,10 +507,13 @@ def scan_text_opsec(
         or _INTERNAL_USER_KNOWN_RE.search(text)
         or _INTERNAL_USER_SVC_RE.search(text)
         or _INTERNAL_USER_ASSIGN_RE.search(text)
-        or any(
-            _word_regex(u, allow_dots=False).search(text)
-            for u in ctx.extra_usernames
-            if len(u.strip()) >= 3
+        or (
+            not skip_extra_usernames
+            and any(
+                _word_regex(u, allow_dots=False).search(text)
+                for u in ctx.extra_usernames
+                if len(u.strip()) >= 3
+            )
         )
     ):
         findings.append(LeakFinding("internal_username", path, _excerpt(text)))
@@ -523,17 +545,39 @@ def scan_text_opsec(
 
 
 def scan_manifest_opsec(
-    obj: Any, *, path: str = "$", context: SanitizeContext | None = None
+    obj: Any,
+    *,
+    path: str = "$",
+    context: SanitizeContext | None = None,
+    field_name: str = "",
 ) -> list[LeakFinding]:
-    """Recursively scan all string values in a parsed Atlas manifest for OPSEC leaks."""
+    """Recursively scan all string keys and values in a parsed Atlas manifest for OPSEC leaks."""
     findings: list[LeakFinding] = []
     if isinstance(obj, str):
-        findings.extend(scan_text_opsec(obj, path=path, context=context))
+        findings.extend(
+            scan_text_opsec(
+                obj,
+                path=path,
+                context=context,
+                skip_extra_usernames=(field_name == "distro"),
+            )
+        )
     elif isinstance(obj, Mapping):
         for key, value in obj.items():
             key_str = str(key)
-            findings.extend(scan_manifest_opsec(value, path=f"{path}.{key_str}", context=context))
-    elif isinstance(obj, list):
+            findings.extend(
+                scan_text_opsec(key_str, path=f"{path}.<key:{key_str[:24]}>", context=context)
+            )
+            findings.extend(
+                scan_manifest_opsec(
+                    value, path=f"{path}.{key_str}", context=context, field_name=key_str
+                )
+            )
+    elif isinstance(obj, (list, tuple)):
         for idx, item in enumerate(obj):
-            findings.extend(scan_manifest_opsec(item, path=f"{path}[{idx}]", context=context))
+            findings.extend(
+                scan_manifest_opsec(
+                    item, path=f"{path}[{idx}]", context=context, field_name=field_name
+                )
+            )
     return findings

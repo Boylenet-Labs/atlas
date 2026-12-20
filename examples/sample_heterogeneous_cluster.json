@@ -597,8 +597,8 @@
         "calibration_stamp": {
           "calibrated_at_utc": "2026-12-20T20:35:00Z",
           "ttl_hours": 168,
-          "software_fp_at_calibration": "0acdd2e082608af7c785d55ed84f8ba745c7caa0d21b56683828f292cc2b6f72",
-          "firmware_fp_at_calibration": "22e8be71177db09b343aae3d7f0f31ccc5c78ae460912bbca3807cdcb9ffa5e5",
+          "software_fp_at_calibration": "7416d2fb7e79f721b48138b255d4eb6aebdadbf1f1c63bd092b7ef0761482ebf",
+          "firmware_fp_at_calibration": "2ec79babf60327cf6db4d0eb8cc245c184cae2b5e6abb5fef3e95b282032108e",
           "validity": "VALID",
           "prewarm_seconds": 3,
           "thermal_throttle_free": true
@@ -672,11 +672,11 @@
         ]
       },
       "fingerprints": {
-        "hardware_fp": "eb81d16bfd11802340a5bda04d0b49e986270755fbed1c1ddebbf09adf69e7fe",
-        "firmware_fp": "22e8be71177db09b343aae3d7f0f31ccc5c78ae460912bbca3807cdcb9ffa5e5",
-        "software_fp": "0acdd2e082608af7c785d55ed84f8ba745c7caa0d21b56683828f292cc2b6f72",
-        "topology_fp": "abd557cfa0b3a257003b91a3e637ce6b7ea6867ca5fa960286450949bccc1569",
-        "roofline_fp": "c838e4e2f86699c92a9a8ef50005e0ecae47cee1e192f4bb8c05d43c3988d632"
+        "hardware_fp": "c04c50b9fa77015daf14e9c0b5ae0af89d8d2a084204df49ae22abfc935ba5d6",
+        "firmware_fp": "2ec79babf60327cf6db4d0eb8cc245c184cae2b5e6abb5fef3e95b282032108e",
+        "software_fp": "7416d2fb7e79f721b48138b255d4eb6aebdadbf1f1c63bd092b7ef0761482ebf",
+        "topology_fp": "afeb4cd652a6b6660be0e8e53e4457ec77282c0b2b52659e4f3c9fcacededaaa",
+        "roofline_fp": "2150c2846b6b3225b2d309475c7f1c71f5c83c17e59cd330d4036d4ea38cdd1e"
       }
     },
     {
@@ -1214,8 +1214,8 @@
         "calibration_stamp": {
           "calibrated_at_utc": "2026-12-20T20:32:00Z",
           "ttl_hours": 168,
-          "software_fp_at_calibration": "08f1da1c5935944b7c08174bd7774193433e2266e62e8c3b635caf22149be7cb",
-          "firmware_fp_at_calibration": "8d365866c36ced3b1fd40b2c97b2b2e9aa29bc28a7adf5d40106b0acbf3fb56d",
+          "software_fp_at_calibration": "d592ad2144ef2c5c169116071039cb2ada6d8fe1db4cbb67318aa46c49ab21e9",
+          "firmware_fp_at_calibration": "8ce10ef234157e9e71a1056bf2a628c708e96789868bd825b54cb0300523bc38",
           "validity": "VALID",
           "prewarm_seconds": 15,
           "thermal_throttle_free": false
@@ -1303,11 +1303,11 @@
         ]
       },
       "fingerprints": {
-        "hardware_fp": "c73f7539ae604ecdbe3d15b6991ce8d60147f6273723c45c511bb17177a14606",
-        "firmware_fp": "8d365866c36ced3b1fd40b2c97b2b2e9aa29bc28a7adf5d40106b0acbf3fb56d",
-        "software_fp": "08f1da1c5935944b7c08174bd7774193433e2266e62e8c3b635caf22149be7cb",
-        "topology_fp": "ed545df421c4d7aafb1af92b3bdf0ea8e3b2fa4dee411881795d9413fe987f5d",
-        "roofline_fp": "605b294bf79176b98c600419ccaac82d9aa63bf8275cafaddfc4ad2356a9bd08"
+        "hardware_fp": "75c05c1db059850bdfdd0090c1cf24cc6eb3d54c4635ae25d32bd7de7c58f69d",
+        "firmware_fp": "8ce10ef234157e9e71a1056bf2a628c708e96789868bd825b54cb0300523bc38",
+        "software_fp": "d592ad2144ef2c5c169116071039cb2ada6d8fe1db4cbb67318aa46c49ab21e9",
+        "topology_fp": "5c8146fdb132c2478dd834d35014f8f283016d460e0741785d14ff4d1355c0c7",
+        "roofline_fp": "6dc1cb842126a19d64836a93b9474622b9c1068c7cc9d5cd93497d1704c46ebe"
       }
     },
     {
@@ -1557,10 +1557,10 @@
       ],
       "empirical_roofline": null,
       "fingerprints": {
-        "hardware_fp": "b152bc7cbb26a921844040f2c2cebb7c6784d20d3f50f5732ce1c48ca724b314",
-        "firmware_fp": "f03de32b7e1e587c40dd07ab39ea73b64874592c1dc3c3d9b2e0fad2931c8d2c",
-        "software_fp": "7cb19f29adf0af84273b8c30151282be34b432f0c314d7771fdfeeb7d4d9bdd8",
-        "topology_fp": "54736785ebb57e3a4b7380552a4d426c1fbd3c6375a2d5e0541213698b52eb64",
+        "hardware_fp": "85b7307d0654f2946dfa463f7c751a547286c05ceb68eae1f7e679e54e48a61f",
+        "firmware_fp": "fc59f1722d53c1485bc63a83720a6f8054343949b66af76a1c8b1aa0f777cba4",
+        "software_fp": "4f5ee4805f2ad68d5e4046c4e855ee17641f04eb7bb510318e4d8fab9225bf0b",
+        "topology_fp": "4c9d272f52be1221da483072ab0f15a79263dcb472a3a49cdae37e163e3762a9",
         "roofline_fp": null
       }
     }
@@ -1709,5 +1709,5 @@
       }
     }
   ],
-  "cluster_topology_fp": "c513073d6802f8814e1fb207dde705f72cd3d1a517ff034a934b44774e8a53d3"
+  "cluster_topology_fp": "127453183ee647008b66534d9d2979ea639bc2f3635e673b0f309664ac2dfb49"
 }

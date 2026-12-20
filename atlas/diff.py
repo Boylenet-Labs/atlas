@@ -83,7 +83,7 @@ def _diff_nodes(
                 f"Newly masked CPU ISA feature(s): {', '.join(newly_masked)}.",
             )
         )
-    elif unmasked:
+    if unmasked:
         findings.append(
             DriftFinding(
                 "ERRATA_STATUS_CHANGE",
@@ -143,6 +143,47 @@ def _diff_nodes(
             )
         )
 
+    if cpu_a.get("sku_model") != cpu_b.get("sku_model"):
+        findings.append(
+            DriftFinding(
+                "BREAKING_CAPABILITY_LOSS",
+                "HIGH",
+                scope,
+                "cpu.sku_model",
+                cpu_a.get("sku_model"),
+                cpu_b.get("sku_model"),
+                "CPU SKU model changed.",
+            )
+        )
+
+    if cpu_a.get("total_logical_processors") != cpu_b.get("total_logical_processors"):
+        findings.append(
+            DriftFinding(
+                "BREAKING_CAPABILITY_LOSS",
+                "HIGH",
+                scope,
+                "cpu.total_logical_processors",
+                cpu_a.get("total_logical_processors"),
+                cpu_b.get("total_logical_processors"),
+                "Total logical processor count changed.",
+            )
+        )
+
+    cg_a = {g["group_id"]: g for g in (cpu_a.get("core_groups") or []) if "group_id" in g}
+    cg_b = {g["group_id"]: g for g in (cpu_b.get("core_groups") or []) if "group_id" in g}
+    if cg_a != cg_b:
+        findings.append(
+            DriftFinding(
+                "TOPOLOGY_REGRESSION",
+                "HIGH",
+                scope,
+                "cpu.core_groups",
+                sorted(cg_a),
+                sorted(cg_b),
+                "CPU core group topology or cache hierarchy changed.",
+            )
+        )
+
     if cpu_a.get("numa_distance_matrix") != cpu_b.get("numa_distance_matrix"):
         findings.append(
             DriftFinding(
@@ -156,9 +197,84 @@ def _diff_nodes(
             )
         )
 
-    # PCIe links / downgrade / IOMMU / ACS.
+    numa_a = {
+        int(n["numa_node_id"]): n for n in (cpu_a.get("numa_nodes") or []) if "numa_node_id" in n
+    }
+    numa_b = {
+        int(n["numa_node_id"]): n for n in (cpu_b.get("numa_nodes") or []) if "numa_node_id" in n
+    }
+    for nid_key in sorted(set(numa_a) - set(numa_b)):
+        findings.append(
+            DriftFinding(
+                "BREAKING_CAPABILITY_LOSS",
+                "HIGH",
+                scope,
+                f"cpu.numa_nodes[{nid_key}]",
+                numa_a[nid_key].get("memory_gib"),
+                None,
+                f"NUMA node {nid_key} removed.",
+            )
+        )
+    for nid_key in sorted(set(numa_b) - set(numa_a)):
+        findings.append(
+            DriftFinding(
+                "TOPOLOGY_REGRESSION",
+                "INFO",
+                scope,
+                f"cpu.numa_nodes[{nid_key}]",
+                None,
+                numa_b[nid_key].get("memory_gib"),
+                f"NUMA node {nid_key} added.",
+            )
+        )
+    for nid_key in sorted(set(numa_a) & set(numa_b)):
+        mem_a = numa_a[nid_key].get("memory_gib")
+        mem_b = numa_b[nid_key].get("memory_gib")
+        if mem_a != mem_b:
+            dropped = (
+                isinstance(mem_a, (int, float))
+                and isinstance(mem_b, (int, float))
+                and mem_b < mem_a
+            )
+            findings.append(
+                DriftFinding(
+                    "BREAKING_CAPABILITY_LOSS" if dropped else "TOPOLOGY_REGRESSION",
+                    "HIGH" if dropped else "INFO",
+                    scope,
+                    f"cpu.numa_nodes[{nid_key}].memory_gib",
+                    mem_a,
+                    mem_b,
+                    f"NUMA node {nid_key} memory changed: {mem_a} -> {mem_b} GiB.",
+                )
+            )
+
+    # PCIe device additions/removals and link/IOMMU/ACS changes.
     pcie_a = {d["device_ref"]: d for d in (node_a.get("pcie_devices") or []) if "device_ref" in d}
     pcie_b = {d["device_ref"]: d for d in (node_b.get("pcie_devices") or []) if "device_ref" in d}
+    for ref in sorted(set(pcie_a) - set(pcie_b)):
+        findings.append(
+            DriftFinding(
+                "BREAKING_CAPABILITY_LOSS",
+                "HIGH",
+                scope,
+                f"pcie_devices[{ref}]",
+                pcie_a[ref].get("class_label"),
+                None,
+                f"PCIe device {ref} removed.",
+            )
+        )
+    for ref in sorted(set(pcie_b) - set(pcie_a)):
+        findings.append(
+            DriftFinding(
+                "TOPOLOGY_REGRESSION",
+                "INFO",
+                scope,
+                f"pcie_devices[{ref}]",
+                None,
+                pcie_b[ref].get("class_label"),
+                f"PCIe device {ref} added.",
+            )
+        )
     for ref in sorted(set(pcie_a) & set(pcie_b)):
         da, db = pcie_a[ref], pcie_b[ref]
         if da.get("current_link") != db.get("current_link"):
@@ -230,6 +346,19 @@ def _diff_nodes(
             )
             continue
         if kind == "discrete_gpu":
+            if aa.get("vram_total_mib") != ab.get("vram_total_mib"):
+                findings.append(
+                    DriftFinding(
+                        "BREAKING_CAPABILITY_LOSS",
+                        "HIGH",
+                        scope,
+                        f"accelerators[{aid}].vram_total_mib",
+                        aa.get("vram_total_mib"),
+                        ab.get("vram_total_mib"),
+                        f"VRAM changed on {aid}: {aa.get('vram_total_mib')} -> "
+                        f"{ab.get('vram_total_mib')} MiB.",
+                    )
+                )
             if aa.get("driver_version") != ab.get("driver_version"):
                 findings.append(
                     DriftFinding(
@@ -313,9 +442,33 @@ def _diff_nodes(
                         )
                     )
 
-    # Network interfaces: MTU, memlock, RoCEv2 GID changes.
+    # Network interfaces: additions/removals, MTU, memlock, RoCEv2 GID changes.
     nic_a = {n["nic_id"]: n for n in (node_a.get("network_interfaces") or []) if "nic_id" in n}
     nic_b = {n["nic_id"]: n for n in (node_b.get("network_interfaces") or []) if "nic_id" in n}
+    for nid in sorted(set(nic_a) - set(nic_b)):
+        findings.append(
+            DriftFinding(
+                "BREAKING_CAPABILITY_LOSS",
+                "HIGH",
+                scope,
+                f"network_interfaces[{nid}]",
+                nic_a[nid].get("transport_class"),
+                None,
+                f"Network interface {nid} removed.",
+            )
+        )
+    for nid in sorted(set(nic_b) - set(nic_a)):
+        findings.append(
+            DriftFinding(
+                "TOPOLOGY_REGRESSION",
+                "INFO",
+                scope,
+                f"network_interfaces[{nid}]",
+                None,
+                nic_b[nid].get("transport_class"),
+                f"Network interface {nid} added.",
+            )
+        )
     for nid in sorted(set(nic_a) & set(nic_b)):
         na, nb = nic_a[nid], nic_b[nid]
         if na.get("mtu_bytes") != nb.get("mtu_bytes"):
@@ -427,7 +580,19 @@ def _diff_nodes(
                     )
                 )
 
-    if not findings and (
+    if not findings and fp_changes:
+        findings.append(
+            DriftFinding(
+                "TOPOLOGY_REGRESSION",
+                "MEDIUM",
+                scope,
+                "fingerprints",
+                {k: v["before"] for k, v in fp_changes.items()},
+                {k: v["after"] for k, v in fp_changes.items()},
+                "Structural fingerprint(s) changed: " + ", ".join(sorted(fp_changes)) + ".",
+            )
+        )
+    elif not findings and (
         node_a.get("captured_at_utc") != node_b.get("captured_at_utc")
         or node_a.get("notes") != node_b.get("notes")
         or node_a.get("os") != node_b.get("os")
@@ -514,6 +679,58 @@ def diff_manifests(manifest_a: Mapping[str, Any], manifest_b: Mapping[str, Any])
     for nid in sorted(set(nodes_a) & set(nodes_b)):
         _node_fps, n_findings = _diff_nodes(nodes_a[nid], nodes_b[nid], scope=nid)
         all_findings.extend(n_findings)
+
+    # Diff cluster inter_node_links structural & reachability properties.
+    links_a = {str(lk.get("link_id")): lk for lk in (manifest_a.get("inter_node_links") or [])}
+    links_b = {str(lk.get("link_id")): lk for lk in (manifest_b.get("inter_node_links") or [])}
+    for lid in sorted(set(links_a) - set(links_b)):
+        all_findings.append(
+            DriftFinding(
+                "BREAKING_CAPABILITY_LOSS",
+                "HIGH",
+                lid,
+                "inter_node_links",
+                links_a[lid].get("reachability_status"),
+                None,
+                f"Inter-node link {lid} removed.",
+            )
+        )
+    for lid in sorted(set(links_b) - set(links_a)):
+        all_findings.append(
+            DriftFinding(
+                "TOPOLOGY_REGRESSION",
+                "INFO",
+                lid,
+                "inter_node_links",
+                None,
+                links_b[lid].get("reachability_status"),
+                f"Inter-node link {lid} added.",
+            )
+        )
+    for lid in sorted(set(links_a) & set(links_b)):
+        la, lb = links_a[lid], links_b[lid]
+        for fld in (
+            "transport",
+            "l2_adjacent",
+            "mtu_match",
+            "effective_mtu_bytes",
+            "rocev2_gid_compatible",
+            "memlock_ready",
+            "reachability_status",
+        ):
+            if la.get(fld) != lb.get(fld):
+                bad = fld in {"reachability_status", "memlock_ready", "rocev2_gid_compatible"}
+                all_findings.append(
+                    DriftFinding(
+                        "BREAKING_CAPABILITY_LOSS" if bad else "TOPOLOGY_REGRESSION",
+                        "HIGH" if bad else "MEDIUM",
+                        lid,
+                        f"inter_node_links[{lid}].{fld}",
+                        la.get(fld),
+                        lb.get(fld),
+                        f"Inter-node link {lid} {fld} changed: {la.get(fld)} -> {lb.get(fld)}.",
+                    )
+                )
 
     classes = tuple(sorted({f.drift_class for f in all_findings}))
     return AtlasDiffReport(

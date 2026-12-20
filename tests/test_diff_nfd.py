@@ -93,3 +93,45 @@ def test_export_nfd_labels_and_dra_preview() -> None:
     cluster_nfd = export_nfd(cluster)
     assert cluster_nfd["kind"] == "AtlasClusterNfdDraPreview"
     assert len(cluster_nfd["nodes"]) == 3
+
+
+def test_b3_diff_detects_removed_nic_pcie_ram_and_cluster_links() -> None:
+    cluster_base = _cluster()
+    nodes = cluster_base["nodes"]
+    assert isinstance(nodes, list)
+
+    edge_base = stamp_node_fingerprints(copy.deepcopy(nodes[0]))
+    edge_drop = copy.deepcopy(edge_base)
+    edge_drop["captured_at_utc"] = "2026-12-21T00:00:00Z"
+    removed_nic = edge_drop["network_interfaces"].pop()
+    edge_drop["pcie_devices"] = [
+        d for d in edge_drop["pcie_devices"] if d["device_ref"] != removed_nic["device_ref"]
+    ]
+    edge_drop["cpu"]["numa_nodes"][0]["memory_gib"] = 32
+    edge_drop = stamp_node_fingerprints(edge_drop)
+
+    rep = diff_manifests(edge_base, edge_drop)
+    assert "BREAKING_CAPABILITY_LOSS" in rep.drift_classes_present
+    assert "BENIGN_METADATA_UPDATE" not in rep.drift_classes_present
+    fields = {f.field for f in rep.findings}
+    assert any(fld.startswith("network_interfaces[") for fld in fields)
+    assert any(fld.startswith("pcie_devices[") for fld in fields)
+    assert "cpu.numa_nodes[0].memory_gib" in fields
+
+    # Cluster inter_node_links diff.
+    cluster_next = copy.deepcopy(cluster_base)
+    links = cluster_next["inter_node_links"]
+    assert isinstance(links, list)
+    links[0]["reachability_status"] = "BLOCKED_MEMLOCK"
+    links[0]["mtu_match"] = False
+    crep = diff_manifests(cluster_base, cluster_next)
+    assert "BREAKING_CAPABILITY_LOSS" in crep.drift_classes_present
+    assert any("inter_node_links[" in f.field for f in crep.findings)
+
+
+def test_nfd_label_val_no_trailing_hyphen() -> None:
+    from atlas.nfd import _label_val
+
+    val = _label_val("a" * 62 + "-b")
+    assert len(val) <= 63
+    assert not val.endswith("-")

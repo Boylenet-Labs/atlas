@@ -137,6 +137,35 @@ def test_schema_mutation_rejections() -> None:
     assert not r7.valid
     assert any("usable_for_rocev2=true" in e for e in r7.errors)
 
+    # 8. B9: stale/mismatched stored fingerprints rejected
+    m8 = copy.deepcopy(base_node)
+    m8["fingerprints"]["hardware_fp"] = "0" * 64
+    r8 = validate_manifest(m8, semantic_checks=True, verify_fingerprints=True)
+    assert not r8.valid
+    assert any("fingerprint:" in e and "hardware_fp" in e for e in r8.errors)
+
+    # 9. LOW: 1e400 overflow and lone Unicode surrogate rejected
+    with pytest.raises(StrictJsonError):
+        parse_strict_json('{"big": 1e400}')
+    with pytest.raises(StrictJsonError):
+        parse_strict_json('{"surr": "\\ud800"}')
+
+
+def test_b8_topology_fp_excludes_runtime_limits() -> None:
+    cluster = _load_sample_cluster()
+    nodes = cluster["nodes"]
+    assert isinstance(nodes, list)
+    base = stamp_node_fingerprints(copy.deepcopy(nodes[1]))
+    changed = copy.deepcopy(base)
+    changed["cpu"]["numa_nodes"][0]["hugepages_2mib_total"] = 9999
+    changed["network_interfaces"][0]["rlimit_memlock"] = {
+        "soft_mib": 64,
+        "hard_mib": 64,
+        "unlimited": False,
+        "ibv_reg_mr_probe_ok": False,
+    }
+    assert compute_node_fingerprints(changed)["topology_fp"] == base["fingerprints"]["topology_fp"]
+
 
 def test_five_tier_fingerprints_deterministic_and_sensitive() -> None:
     cluster = _load_sample_cluster()

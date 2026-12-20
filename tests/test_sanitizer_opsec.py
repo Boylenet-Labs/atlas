@@ -33,7 +33,7 @@ def _dynamic_leaks() -> dict[str, str]:
         "serial_number": "product_serial" + "=SN987654321XYZ",
         "non_noreply_email": "owner=" + "alice" + "@" + "company.example",
         "secret_token": "tok=" + "gh" + "p_" + ("Ab12" * 6),
-        "partial_lan_octet": "node " + "." + "228 online",
+        "partial_lan_octet": "node " + "." + "42 online",
         "internal_username": "cmd=" + "s" + "sh " + "lab" + "user" + "@" + "srv.example",
     }
 
@@ -90,3 +90,35 @@ def test_sanitize_manifest_cleans_injected_fields_and_preserves_schema() -> None
 def test_reference_cluster_has_zero_opsec_findings() -> None:
     cluster = json.loads(SAMPLE_CLUSTER_PATH.read_text(encoding="utf-8"))
     assert scan_manifest_opsec(cluster) == []
+
+
+def test_b1_b10_and_low_sanitizer_regressions() -> None:
+    # B1: trailing sentence period after private IPv4 and masked LAN (purely synthetic IPs).
+    ip_sentence = "captured from " + ".".join(("10", "99", "200", "11")) + "."
+    assert scan_text_opsec(ip_sentence)
+    assert sanitize_string(ip_sentence) == "captured from <REDACTED_IP>."
+
+    masked_sentence = "host " + ".".join(("10", "x", "x", "1")) + "."
+    assert scan_text_opsec(masked_sentence)
+    assert sanitize_string(masked_sentence) == "host <REDACTED_LAN>."
+
+    # B10: Windows Users path.
+    win_path = "C:\\" + "Us" + "ers\\alice\\file.txt"
+    assert scan_text_opsec(win_path)
+    assert sanitize_string(win_path) == "<REDACTED_PATH>"
+
+    # LOW: file:// URI path, trailing backtick cue, dict keys, distro safe from username collision.
+    file_uri = "file://" + "/" + "ho" + "me/alice/secret.txt"
+    assert scan_text_opsec(file_uri)
+    assert sanitize_string(file_uri) == "<REDACTED_PATH>"
+
+    tick_cue = "node `." + "255" + "`"
+    assert sanitize_string(tick_cue) == "<REDACTED_LAN>"
+
+    key_ip = ".".join(("10", "99", "200", "22"))
+    key_obj = {key_ip: "clean", "distro": "Ubuntu 26.04 LTS"}
+    assert scan_manifest_opsec(key_obj)
+    ctx_u = SanitizeContext(extra_usernames=("ubuntu",))
+    sanitized_obj = sanitize_manifest(key_obj, context=ctx_u)
+    assert sanitized_obj["distro"] == "Ubuntu 26.04 LTS"
+    assert key_ip not in json.dumps(sanitized_obj)

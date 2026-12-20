@@ -158,7 +158,7 @@ def parse_ibv_devinfo(text: str) -> list[IbvHcaInfo]:
             meta = (gm.group(3) or "").lower()
             if "roce v2" in meta or "rocev2" in meta:
                 roce_ver = "ROCE_V2"
-            elif "roce v1" in meta or "ib/roce v1" in meta or "ib" in meta:
+            elif "roce v1" in meta or "ib/roce v1" in meta or re.search(r"\bib\b", meta):
                 roce_ver = "IB_ROCE_V1"
             else:
                 roce_ver = "UNKNOWN"
@@ -498,17 +498,39 @@ def infer_pairwise_links(
 
 
 def _is_virtual_noise_ifname(name: str) -> bool:
-    return (
-        name == "lo" or name.startswith(("veth", "br-", "docker"))
+    return name == "lo" or name.startswith(
+        ("veth", "br-", "docker", "wg", "tailscale", "virbr", "tun", "tap", "cni", "flannel")
     )
 
 
+_PCI_BDF_DIR_RE: Final[re.Pattern[str]] = re.compile(
+    r"^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$"
+)
+
+
+def _resolve_pci_ancestor(dev_link: Path) -> Path | None:
+    """Walk parent directories from a netdev `device` symlink to the nearest PCI BDF dir."""
+    if not dev_link.is_symlink() and not dev_link.exists():
+        return None
+    resolved = dev_link.resolve(strict=False)
+    for candidate in (resolved, *resolved.parents):
+        if _PCI_BDF_DIR_RE.fullmatch(candidate.name):
+            return candidate
+        if candidate.name == "devices" and candidate.parent.name == "sys":
+            break
+    return None
+
+
 def probe_local_fabric_passive(
-    *, salt: str = "atlas-v1"
+    *,
+    salt: str = "atlas-v1",
+    sys_net_root: Path = Path("/sys/class/net"),
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Read-only Tier 0 local PCIe NIC & network interface inventory (zero MACs/IPs)."""
     rlimit = read_local_rlimit_memlock()
     rdma_text = ""
+    rdma_ok = False
+    rdma_error: str | None = None
     env = dict(os.environ)
     env["LC_ALL"] = "C"
     try:
@@ -522,12 +544,15 @@ def probe_local_fabric_passive(
         )
         if proc.returncode == 0:
             rdma_text = proc.stdout
-    except (OSError, subprocess.SubprocessError):
-        rdma_text = ""
-    rdma_links = parse_rdma_link(rdma_text)
+            rdma_ok = True
+        else:
+            rdma_error = f"rdma link show exited {proc.returncode}"
+    except (OSError, subprocess.SubprocessError) as exc:
+        rdma_error = f"rdma link show failed: {type(exc).__name__}"
+    rdma_links = parse_rdma_link(rdma_text) if rdma_ok else []
     rdma_by_netdev = {r.netdev: r for r in rdma_links if r.netdev}
 
-    net_root = Path("/sys/class/net")
+    net_root = sys_net_root
     all_netdevs = sorted(p.name for p in net_root.iterdir()) if net_root.is_dir() else []
     netdevs_seen = len(all_netdevs)
 
@@ -536,8 +561,11 @@ def probe_local_fabric_passive(
     nics: list[dict[str, Any]] = []
 
     kept_ifnames = [n for n in all_netdevs if not _is_virtual_noise_ifname(n)]
-    for idx, ifname in enumerate(kept_ifnames):
+    for ifname in kept_ifnames:
         if_dir = net_root / ifname
+        dev_link = if_dir / "device"
+        nic_id = hash_identifier(ifname, prefix="nic", salt=salt)
+
         mtu_raw = _read_text_opt(if_dir / "mtu")
         mtu_bytes = int(mtu_raw) if mtu_raw and mtu_raw.isdigit() else 1500
         mtu_bytes = max(576, min(65535, mtu_bytes))
@@ -548,122 +576,154 @@ def probe_local_fabric_passive(
         else:
             speed_gbps = 1.0
 
-        dev_link = if_dir / "device"
-        if dev_link.is_symlink():
-            pci_dir = dev_link.resolve(strict=False)
-            bdf = (
-                pci_dir.name
-                if re.fullmatch(r"[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]", pci_dir.name)
-                else f"0000:00:00.{idx % 8}"
+        pci_dir = _resolve_pci_ancestor(dev_link)
+        if pci_dir is None:
+            # Retain non-PCI netdevs (e.g. VMBus hv_netvsc) with explicit COULD_NOT_LOOK,
+            # without emitting fake PCIe entries.
+            dev_ref = hash_identifier(ifname, prefix="nonpci", salt=salt)
+            seg_id = hash_identifier(f"nonpci:{mtu_bytes}:{nic_id}", prefix="seg", salt=salt)
+            nonpci_reason = (
+                f"No PCI ancestor found for netdev {nic_id} in sysfs; PCIe metadata unavailable."
             )
-            if bdf in seen_bdfs:
-                dev_ref = seen_bdfs[bdf]
-            else:
-                dev_ref = f"pci-nic-{len(seen_bdfs)}"
-                seen_bdfs[bdf] = dev_ref
-                vend = (
-                    (_read_text_opt(pci_dir / "vendor") or "0x0000")
-                    .removeprefix("0x")
-                    .lower()
-                    .zfill(4)
-                )
-                dev_id = (
-                    (_read_text_opt(pci_dir / "device") or "0x0000")
-                    .removeprefix("0x")
-                    .lower()
-                    .zfill(4)
-                )
-                cls_hex = _read_text_opt(pci_dir / "class") or "0x020000"
-                drv_link = pci_dir / "driver"
-                drv_name = drv_link.resolve(strict=False).name if drv_link.is_symlink() else None
-                numa_raw = _read_text_opt(pci_dir / "numa_node")
-                numa_int = int(numa_raw) if numa_raw and re.fullmatch(r"-?[0-9]+", numa_raw) else -1
-                max_gen = _parse_pci_link_gen(_read_text_opt(pci_dir / "max_link_speed"))
-                cur_gen = _parse_pci_link_gen(_read_text_opt(pci_dir / "current_link_speed"))
-                max_w = _normalize_pci_width(_read_text_opt(pci_dir / "max_link_width"))
-                cur_w = _normalize_pci_width(_read_text_opt(pci_dir / "current_link_width"))
-                iommu_link = pci_dir / "iommu_group"
-                iommu_grp = (
-                    int(iommu_link.resolve(strict=False).name)
-                    if iommu_link.is_symlink() and iommu_link.resolve(strict=False).name.isdigit()
-                    else None
-                )
-                sriov_total_raw = _read_text_opt(pci_dir / "sriov_totalvfs")
-                sriov_num_raw = _read_text_opt(pci_dir / "sriov_numvfs")
-                sriov_max = (
-                    int(sriov_total_raw) if sriov_total_raw and sriov_total_raw.isdigit() else 0
-                )
-                sriov_num = int(sriov_num_raw) if sriov_num_raw and sriov_num_raw.isdigit() else 0
-                pcie_devices.append(
-                    {
-                        "device_ref": dev_ref,
-                        "bdf": bdf,
-                        "vendor_device": f"{vend}:{dev_id}",
-                        "class_label": _classify_pci_class(cls_hex),
-                        "driver": drv_name[:64] if drv_name else None,
-                        "numa_node_id": numa_int if numa_int >= 0 else None,
-                        "numa_node_sysfs_unknown": numa_int < 0,
-                        "max_link": {"generation": max_gen, "width_lanes": max_w},
-                        "current_link": {"generation": cur_gen, "width_lanes": cur_w},
-                        "link_downgraded": cur_gen < max_gen or cur_w < max_w,
-                        "iommu_group": iommu_grp,
-                        "iommu_mode": "UNKNOWN" if iommu_grp is not None else "DISABLED",
-                        "acs_blocks_p2p": None,
-                        "sriov_capable": sriov_max > 0,
-                        "sriov_num_vfs": sriov_num,
-                        "sriov_max_vfs": sriov_max,
-                    }
-                )
-            driver_val = next(
-                (d["driver"] for d in pcie_devices if d["device_ref"] == dev_ref), None
+            if not rdma_ok and rdma_error:
+                nonpci_reason = f"{nonpci_reason} Also {rdma_error}."
+            nics.append(
+                {
+                    "nic_id": nic_id,
+                    "device_ref": dev_ref,
+                    "transport_class": "VIRTUAL_NIC",
+                    "l2_segment": seg_id,
+                    "link_speed_gbps": speed_gbps,
+                    "mtu_bytes": mtu_bytes,
+                    "xdp_native_supported": None,
+                    "mptcp_eligible": True,
+                    "rlimit_memlock": dict(rlimit),
+                    "rdma": None,
+                    "usbc_dbc": None,
+                    "probe_envelope": {
+                        "status": "COULD_NOT_LOOK",
+                        "count": None,
+                        "error_reason": nonpci_reason,
+                        "poison_sentinel_checked": False,
+                        "positive_control": {
+                            "probe_name": "sysfs_netdev_pci_ancestor_walk",
+                            "control_metric": "netdevs_seen",
+                            "observed_value": netdevs_seen,
+                            "passed": netdevs_seen >= 1,
+                            "note": (
+                                f"Retained non-PCI netdev {nic_id} without fake PCIe entry "
+                                f"after parent walk found no PCI BDF."
+                            ),
+                        },
+                    },
+                }
             )
-            is_virt = driver_val in {"vmxnet3", "virtio_net", "hv_netvsc", "ena"}
-            t_class = (
-                "ROCEV2_RDMA"
-                if ifname in rdma_by_netdev
-                else "VIRTUAL_NIC"
-                if is_virt
-                else "ETHERNET"
-            )
-        else:
-            dev_ref = f"pci-virt-{idx}"
-            if dev_ref not in seen_bdfs.values():
-                seen_bdfs[f"virtual:{ifname}"] = dev_ref
-                pcie_devices.append(
-                    {
-                        "device_ref": dev_ref,
-                        "bdf": f"0000:ff:{min(31, idx):02x}.0",
-                        "vendor_device": "0000:0000",
-                        "class_label": "ETH_NIC",
-                        "driver": None,
-                        "numa_node_id": None,
-                        "numa_node_sysfs_unknown": True,
-                        "max_link": {"generation": 1, "width_lanes": 1},
-                        "current_link": {"generation": 1, "width_lanes": 1},
-                        "link_downgraded": False,
-                        "iommu_group": None,
-                        "iommu_mode": "DISABLED",
-                        "acs_blocks_p2p": None,
-                        "sriov_capable": False,
-                        "sriov_num_vfs": 0,
-                        "sriov_max_vfs": 0,
-                    }
-                )
-            t_class = "VIRTUAL_NIC"
+            continue
 
-        # Hash interface identity & segment so raw host interface names never leak.
-        nic_id = hash_identifier(ifname, prefix="nic", salt=salt)
-        seg_id = hash_identifier(f"{t_class}:{mtu_bytes}:{idx}", prefix="seg", salt=salt)
-        is_rdma = ifname in rdma_by_netdev
-        probe_status = "FOUND" if is_rdma else "FOUND_NONE"
-        probe_note = (
-            f"RDMA link active on anonymized interface {nic_id}."
-            if is_rdma
-            else (
-                f"RDMA HCAs=0 verified while sysfs enumerated {netdevs_seen} netdevs; "
-                f"RLIMIT_MEMLOCK soft={rlimit['soft_mib']} MiB."
+        bdf = pci_dir.name
+        dev_ref = f"pci-{bdf.replace(':', '-').replace('.', '-')}"
+        if bdf not in seen_bdfs:
+            seen_bdfs[bdf] = dev_ref
+            vend = (
+                (_read_text_opt(pci_dir / "vendor") or "0x0000").removeprefix("0x").lower().zfill(4)
             )
+            dev_id = (
+                (_read_text_opt(pci_dir / "device") or "0x0000").removeprefix("0x").lower().zfill(4)
+            )
+            cls_hex = _read_text_opt(pci_dir / "class") or "0x020000"
+            drv_link = pci_dir / "driver"
+            drv_name = drv_link.resolve(strict=False).name if drv_link.is_symlink() else None
+            numa_raw = _read_text_opt(pci_dir / "numa_node")
+            numa_int = int(numa_raw) if numa_raw and re.fullmatch(r"-?[0-9]+", numa_raw) else -1
+            max_gen = _parse_pci_link_gen(_read_text_opt(pci_dir / "max_link_speed"))
+            cur_gen = _parse_pci_link_gen(_read_text_opt(pci_dir / "current_link_speed"))
+            max_w = _normalize_pci_width(_read_text_opt(pci_dir / "max_link_width"))
+            cur_w = _normalize_pci_width(_read_text_opt(pci_dir / "current_link_width"))
+            iommu_link = pci_dir / "iommu_group"
+            iommu_grp = (
+                int(iommu_link.resolve(strict=False).name)
+                if iommu_link.is_symlink() and iommu_link.resolve(strict=False).name.isdigit()
+                else None
+            )
+            sriov_total_raw = _read_text_opt(pci_dir / "sriov_totalvfs")
+            sriov_num_raw = _read_text_opt(pci_dir / "sriov_numvfs")
+            sriov_max = int(sriov_total_raw) if sriov_total_raw and sriov_total_raw.isdigit() else 0
+            sriov_num = int(sriov_num_raw) if sriov_num_raw and sriov_num_raw.isdigit() else 0
+            pcie_devices.append(
+                {
+                    "device_ref": dev_ref,
+                    "bdf": bdf,
+                    "vendor_device": f"{vend}:{dev_id}",
+                    "class_label": _classify_pci_class(cls_hex),
+                    "driver": drv_name[:64] if drv_name else None,
+                    "numa_node_id": numa_int if numa_int >= 0 else None,
+                    "numa_node_sysfs_unknown": numa_int < 0,
+                    "max_link": {"generation": max_gen, "width_lanes": max_w},
+                    "current_link": {"generation": cur_gen, "width_lanes": cur_w},
+                    "link_downgraded": cur_gen < max_gen or cur_w < max_w,
+                    "iommu_group": iommu_grp,
+                    "iommu_mode": "UNKNOWN" if iommu_grp is not None else "DISABLED",
+                    "acs_blocks_p2p": None,
+                    "sriov_capable": sriov_max > 0,
+                    "sriov_num_vfs": sriov_num,
+                    "sriov_max_vfs": sriov_max,
+                }
+            )
+        # Prefer the netdev's direct device driver (e.g. virtio_net) when classifying transport.
+        netdev_drv_link = dev_link / "driver"
+        netdev_drv = (
+            netdev_drv_link.resolve(strict=False).name if netdev_drv_link.is_symlink() else None
         )
+        driver_val = netdev_drv or next(
+            (d["driver"] for d in pcie_devices if d["device_ref"] == dev_ref), None
+        )
+        is_virt = driver_val in {"vmxnet3", "virtio_net", "hv_netvsc", "ena"}
+        t_class = (
+            "ROCEV2_RDMA"
+            if (rdma_ok and ifname in rdma_by_netdev)
+            else "VIRTUAL_NIC"
+            if is_virt
+            else "ETHERNET"
+        )
+
+        # Hash segment by stable BDF + class + MTU (not enum index).
+        seg_id = hash_identifier(f"{t_class}:{mtu_bytes}:{bdf}", prefix="seg", salt=salt)
+        if not rdma_ok:
+            probe_status = "COULD_NOT_LOOK"
+            probe_count: int | None = None
+            probe_err: str | None = rdma_error or "rdma command unavailable"
+            pc_dict: dict[str, Any] = {
+                "probe_name": "rdma_link_command",
+                "control_metric": "rdma_command_executed",
+                "observed_value": False,
+                "passed": False,
+                "note": f"{probe_err}; sysfs netdevs={netdevs_seen} (RDMA status unknown).",
+            }
+        elif ifname in rdma_by_netdev:
+            probe_status = "FOUND"
+            probe_count = 1
+            probe_err = None
+            pc_dict = {
+                "probe_name": "rdma_link_command",
+                "control_metric": "rdma_command_exit_zero",
+                "observed_value": True,
+                "passed": True,
+                "note": f"RDMA link active on anonymized interface {nic_id}.",
+            }
+        else:
+            probe_status = "FOUND_NONE"
+            probe_count = 0
+            probe_err = None
+            pc_dict = {
+                "probe_name": "rdma_link_command",
+                "control_metric": "rdma_command_exit_zero",
+                "observed_value": True,
+                "passed": True,
+                "note": (
+                    f"rdma link show exited 0 with no HCA bound to {nic_id} "
+                    f"(sysfs netdevs={netdevs_seen})."
+                ),
+            }
         nics.append(
             {
                 "nic_id": nic_id,
@@ -679,16 +739,10 @@ def probe_local_fabric_passive(
                 "usbc_dbc": None,
                 "probe_envelope": {
                     "status": probe_status,
-                    "count": 1 if is_rdma else 0,
-                    "error_reason": None,
+                    "count": probe_count,
+                    "error_reason": probe_err,
                     "poison_sentinel_checked": False,
-                    "positive_control": {
-                        "probe_name": "rdma_link_plus_sysfs_netdev_control",
-                        "control_metric": "netdevs_seen",
-                        "observed_value": netdevs_seen,
-                        "passed": netdevs_seen >= 1,
-                        "note": probe_note,
-                    },
+                    "positive_control": pc_dict,
                 },
             }
         )

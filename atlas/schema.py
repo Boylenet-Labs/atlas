@@ -72,15 +72,17 @@ def parse_strict_json(raw: str | bytes) -> Any:
         raise StrictJsonError("Empty JSON input")
 
     try:
-        return json.loads(
+        parsed = json.loads(
             text,
             parse_constant=_reject_nonfinite,
             object_pairs_hook=_reject_duplicate_keys,
         )
     except StrictJsonError:
         raise
-    except json.JSONDecodeError as exc:
+    except (json.JSONDecodeError, ValueError, RecursionError) as exc:
         raise StrictJsonError(f"Malformed JSON: {exc}") from exc
+    _assert_finite(parsed)
+    return parsed
 
 
 def load_strict_json_file(path: Path | str) -> Any:
@@ -92,10 +94,20 @@ def load_strict_json_file(path: Path | str) -> Any:
 def _assert_finite(obj: Any, path: str = "$") -> None:
     if isinstance(obj, float) and not math.isfinite(obj):
         raise StrictJsonError(f"Non-finite float at {path}: {obj!r}")
+    if isinstance(obj, str):
+        try:
+            obj.encode("utf-8", errors="strict")
+        except UnicodeEncodeError as exc:
+            raise StrictJsonError(f"Invalid Unicode surrogate at {path}: {exc}") from exc
+        return
     if isinstance(obj, dict):
         for key, value in obj.items():
             if not isinstance(key, str):
                 raise StrictJsonError(f"Non-string key at {path}: {key!r}")
+            try:
+                key.encode("utf-8", errors="strict")
+            except UnicodeEncodeError as exc:
+                raise StrictJsonError(f"Invalid Unicode surrogate in key at {path}: {exc}") from exc
             _assert_finite(value, f"{path}.{key}")
     elif isinstance(obj, list):
         for idx, item in enumerate(obj):
@@ -303,7 +315,14 @@ def _validate_node_semantics(node: Mapping[str, Any], prefix: str = "$") -> list
         if not isinstance(nic, Mapping):
             continue
         dev_ref = nic.get("device_ref")
-        if isinstance(dev_ref, str) and dev_ref not in device_refs:
+        probe_env = nic.get("probe_envelope")
+        is_nonpci_unknown = (
+            isinstance(dev_ref, str)
+            and dev_ref.startswith("nonpci-")
+            and isinstance(probe_env, Mapping)
+            and probe_env.get("status") == "COULD_NOT_LOOK"
+        )
+        if isinstance(dev_ref, str) and dev_ref not in device_refs and not is_nonpci_unknown:
             errors.append(
                 f"semantic: {prefix}.network_interfaces[{i_idx}].device_ref "
                 f"references unknown device_ref {dev_ref!r}"
@@ -393,7 +412,43 @@ def _pick_branch_errors(data: Any, validator: Draft202012Validator) -> list[str]
     return [f"schema: {_format_json_path(e.absolute_path)}: {e.message}" for e in errs]
 
 
-def validate_manifest(data: Any, *, semantic_checks: bool = True) -> ValidationReport:
+def _verify_node_fingerprints(node: Mapping[str, Any], prefix: str = "$") -> list[str]:
+    errors: list[str] = []
+    stored = node.get("fingerprints")
+    if not isinstance(stored, Mapping):
+        return [f"fingerprint: {prefix}.fingerprints missing or not an object"]
+    expected = compute_node_fingerprints(node)
+    for tier, exp_val in expected.items():
+        got_val = stored.get(tier)
+        if got_val != exp_val:
+            errors.append(
+                f"fingerprint: {prefix}.fingerprints.{tier} mismatch "
+                f"(stored={got_val!r}, computed={exp_val!r})"
+            )
+    return errors
+
+
+def _verify_cluster_fingerprints(cluster: Mapping[str, Any]) -> list[str]:
+    errors: list[str] = []
+    for idx, node in enumerate(cluster.get("nodes") or []):
+        if isinstance(node, Mapping):
+            errors.extend(_verify_node_fingerprints(node, prefix=f"$.nodes[{idx}]"))
+    expected_cluster_fp = compute_cluster_topology_fp(cluster)
+    got_cluster_fp = cluster.get("cluster_topology_fp")
+    if got_cluster_fp != expected_cluster_fp:
+        errors.append(
+            f"fingerprint: $.cluster_topology_fp mismatch "
+            f"(stored={got_cluster_fp!r}, computed={expected_cluster_fp!r})"
+        )
+    return errors
+
+
+def validate_manifest(
+    data: Any,
+    *,
+    semantic_checks: bool = True,
+    verify_fingerprints: bool = True,
+) -> ValidationReport:
     """Validate an already-parsed Atlas node or cluster manifest."""
     try:
         _assert_finite(data)
@@ -412,6 +467,11 @@ def validate_manifest(data: Any, *, semantic_checks: bool = True) -> ValidationR
             errors.extend(_validate_node_semantics(data))
         elif manifest_type == "cluster":
             errors.extend(_validate_cluster_semantics(data))
+    if not errors and verify_fingerprints and isinstance(data, Mapping):
+        if manifest_type == "node":
+            errors.extend(_verify_node_fingerprints(data))
+        elif manifest_type == "cluster":
+            errors.extend(_verify_cluster_fingerprints(data))
 
     return ValidationReport(
         valid=len(errors) == 0,
@@ -420,13 +480,22 @@ def validate_manifest(data: Any, *, semantic_checks: bool = True) -> ValidationR
     )
 
 
-def validate_manifest_json(raw: str | bytes, *, semantic_checks: bool = True) -> ValidationReport:
+def validate_manifest_json(
+    raw: str | bytes,
+    *,
+    semantic_checks: bool = True,
+    verify_fingerprints: bool = True,
+) -> ValidationReport:
     """Strictly parse RFC 8259 JSON and validate against schema + semantic rules."""
     try:
         parsed = parse_strict_json(raw)
     except StrictJsonError as exc:
         return ValidationReport(valid=False, manifest_type=None, errors=(f"rfc8259: {exc}",))
-    return validate_manifest(parsed, semantic_checks=semantic_checks)
+    return validate_manifest(
+        parsed,
+        semantic_checks=semantic_checks,
+        verify_fingerprints=verify_fingerprints,
+    )
 
 
 def _accel_hardware_projection(accel: Mapping[str, Any]) -> dict[str, Any]:
@@ -576,9 +645,20 @@ def compute_node_fingerprints(node: Mapping[str, Any]) -> dict[str, str | None]:
         ),
     }
 
+    # Exclude runtime OS limits (hugepages_2mib_total, rlimit_memlock) from topology_fp.
     topology_proj = {
         "numa_nodes": sorted(
-            cpu.get("numa_nodes") or [], key=lambda n: int(n.get("numa_node_id", 0))
+            (
+                {
+                    "numa_node_id": n.get("numa_node_id"),
+                    "is_virtual": n.get("is_virtual"),
+                    "memory_gib": n.get("memory_gib"),
+                    "logical_processor_count": n.get("logical_processor_count"),
+                    "attached_core_groups": n.get("attached_core_groups"),
+                }
+                for n in (cpu.get("numa_nodes") or [])
+            ),
+            key=lambda n: int(n.get("numa_node_id") or 0),
         ),
         "numa_distance_matrix": cpu.get("numa_distance_matrix"),
         "virtualization": {
@@ -626,7 +706,6 @@ def compute_node_fingerprints(node: Mapping[str, Any]) -> dict[str, str | None]:
                     "mtu_bytes": n.get("mtu_bytes"),
                     "xdp_native_supported": n.get("xdp_native_supported"),
                     "mptcp_eligible": n.get("mptcp_eligible"),
-                    "rlimit_memlock": n.get("rlimit_memlock"),
                     "rdma": n.get("rdma"),
                     "usbc_dbc": n.get("usbc_dbc"),
                 }

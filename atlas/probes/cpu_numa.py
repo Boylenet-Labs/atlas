@@ -225,7 +225,7 @@ def _normalize_arch(raw: str) -> str:
         return "aarch64"
     if lowered == "riscv64":
         return "riscv64"
-    return "x86_64"
+    raise ValueError(f"Unsupported architecture for atlas.v1: {raw!r}")
 
 
 def parse_proc_cpuinfo(text: str) -> dict[str, Any]:
@@ -693,16 +693,39 @@ def build_cpu_topology(
     if len(buckets) > 1 and all(k[0] in {"HOMOGENEOUS", "VCPU"} for k in buckets):
         ordered_keys = sorted(
             buckets.keys(),
-            key=lambda k: next((sz for lvl, typ, sz, _ in k[3] if lvl == 1 and typ == "DATA"), 0),
+            key=lambda k: (
+                next((sz for lvl, typ, sz, _ in k[3] if lvl == 1 and typ == "DATA"), 0),
+                next((sz for lvl, typ, sz, _ in k[3] if lvl == 2), 0),
+                next((sh for lvl, typ, _, sh in k[3] if lvl == 2), 0),
+            ),
             reverse=True,
         )
         remapped: dict[
             tuple[str, str | None, int, tuple[tuple[int, str, int, int], ...]], list[CpuSysfsEntry]
         ] = {}
         for idx, bkey in enumerate(ordered_keys):
-            new_cls = "P_CORE" if idx == 0 else "E_CORE"
+            new_cls = "P_CORE" if idx == 0 else ("E_CORE" if idx == 1 else "LP_E_CORE")
             remapped[(new_cls, bkey[1], bkey[2], bkey[3])] = buckets[bkey]
         buckets = remapped
+
+    # If multiple distinct E_CORE cache signatures exist (E + LP-E), promote smaller to LP_E_CORE.
+    e_keys = [k for k in buckets if k[0] == "E_CORE"]
+    if len(e_keys) > 1:
+        ordered_e = sorted(
+            e_keys,
+            key=lambda k: (
+                next((sz for lvl, typ, sz, _ in k[3] if lvl == 2), 0),
+                next((sh for lvl, typ, _, sh in k[3] if lvl == 2), 0),
+            ),
+            reverse=True,
+        )
+        updated: dict[
+            tuple[str, str | None, int, tuple[tuple[int, str, int, int], ...]], list[CpuSysfsEntry]
+        ] = {k: v for k, v in buckets.items() if k[0] != "E_CORE"}
+        for e_idx, ekey in enumerate(ordered_e):
+            new_cls = "E_CORE" if e_idx == 0 else "LP_E_CORE"
+            updated[(new_cls, ekey[1], ekey[2], ekey[3])] = buckets[ekey]
+        buckets = updated
 
     advertised = sorted(feat for feat in _KEY_ISA_FEATURES if feat in raw_flags)
     os_enabled = (
@@ -712,6 +735,7 @@ def build_cpu_topology(
     )
 
     core_groups: list[dict[str, Any]] = []
+    used_group_ids: set[str] = set()
     cpu_to_group: dict[int, str] = {}
     class_order = {"P_CORE": 0, "E_CORE": 1, "LP_E_CORE": 2, "HOMOGENEOUS": 3, "VCPU": 4}
     for idx, (bkey, members) in enumerate(
@@ -719,13 +743,22 @@ def build_cpu_topology(
     ):
         core_cls, ct_hex, smt_w, _sig = bkey
         if core_cls == "P_CORE":
-            group_id = "cg-pcores"
+            base_gid = "cg-pcores"
         elif core_cls == "E_CORE":
-            group_id = "cg-ecores"
+            base_gid = "cg-ecores"
+        elif core_cls == "LP_E_CORE":
+            base_gid = "cg-lp-ecores"
         elif core_cls == "VCPU":
-            group_id = "cg-vcpu" if len(buckets) == 1 else f"cg-vcpu-{idx}"
+            base_gid = "cg-vcpu" if len(buckets) == 1 else f"cg-vcpu-{idx}"
         else:
-            group_id = "cg-homogeneous" if len(buckets) == 1 else f"cg-group-{idx}"
+            base_gid = "cg-homogeneous" if len(buckets) == 1 else f"cg-group-{idx}"
+
+        group_id = base_gid
+        suffix = 1
+        while group_id in used_group_ids:
+            suffix += 1
+            group_id = f"{base_gid}-{suffix}"
+        used_group_ids.add(group_id)
 
         phys_cores = max(1, len({(m.package_id, m.core_id) for m in members}))
         lp_count = len(members)
@@ -756,7 +789,7 @@ def build_cpu_topology(
                 "smt_width": smt_w,
                 "cpuid_0x1a_core_type": ct_hex,
                 "caches": caches,
-                "isa_extensions": list(advertised) if advertised else ["sse4_2"],
+                "isa_extensions": list(advertised),
             }
         )
 

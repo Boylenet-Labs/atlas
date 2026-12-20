@@ -16,6 +16,7 @@ _PCI_BDF_RE: Final[re.Pattern[str]] = re.compile(
 _NVML_THROTTLE_BITS: Final[tuple[tuple[int, str], ...]] = (
     (0x0000000000000001, "GPU_IDLE"),
     (0x0000000000000004, "SW_POWER_CAP"),
+    (0x0000000000000008, "HW_THERMAL_SLOWDOWN"),  # NVML HwSlowdown maps conservatively.
     (0x0000000000000010, "SYNC_BOOST"),
     (0x0000000000000020, "SW_THERMAL_SLOWDOWN"),
     (0x0000000000000040, "HW_THERMAL_SLOWDOWN"),
@@ -34,13 +35,14 @@ _THROTTLE_TEXT_TOKENS: Final[frozenset[str]] = frozenset(
 )
 
 _KNOWN_SM_COUNTS: Final[tuple[tuple[str, int, str, float, float], ...]] = (
-    # (sku substring lowercase, sm_count, cooling_class, slowdown_c, shutdown_c)
-    ("tesla t4", 40, "PASSIVE_SERVER", 82.0, 90.0),
-    ("l4", 58, "PASSIVE_SERVER", 83.0, 91.0),
-    ("rtx 2080 ti", 68, "ACTIVE_OPEN_AIR", 84.0, 93.0),
-    ("a100", 108, "PASSIVE_SERVER", 83.0, 90.0),
-    ("rtx 3090", 82, "ACTIVE_OPEN_AIR", 85.0, 93.0),
-    ("rtx 4090", 128, "ACTIVE_OPEN_AIR", 84.0, 90.0),
+    # (word-bounded regex pattern, sm_count, cooling_class, slowdown_c, shutdown_c)
+    (r"\btesla\s+t4\b", 40, "PASSIVE_SERVER", 82.0, 90.0),
+    (r"\bl40s\b", 142, "PASSIVE_SERVER", 83.0, 90.0),
+    (r"\bl4\b", 58, "PASSIVE_SERVER", 83.0, 91.0),
+    (r"\brtx\s+2080\s+ti\b", 68, "ACTIVE_OPEN_AIR", 84.0, 93.0),
+    (r"\ba100\b", 108, "PASSIVE_SERVER", 83.0, 90.0),
+    (r"\brtx\s+3090\b", 82, "ACTIVE_OPEN_AIR", 85.0, 93.0),
+    (r"\brtx\s+4090\b", 128, "ACTIVE_OPEN_AIR", 84.0, 90.0),
 )
 
 _SW_RASTERIZER_TOKENS: Final[tuple[str, ...]] = (
@@ -115,7 +117,7 @@ def _parse_throttle_reasons(raw: str) -> list[str]:
             mask = int(cleaned, 16)
         except ValueError:
             return ["NONE"]
-        reasons = [label for bit, label in _NVML_THROTTLE_BITS if mask & bit]
+        reasons = list(dict.fromkeys(label for bit, label in _NVML_THROTTLE_BITS if mask & bit))
         return reasons if reasons else ["NONE"]
 
     reasons = []
@@ -170,8 +172,8 @@ def _smem_limits_for_cc(cc: str | None) -> tuple[int, int]:
 
 def _sku_defaults(sku_name: str) -> tuple[int, str, float, float]:
     lower = sku_name.lower()
-    for needle, sms, cooling, slow_c, shut_c in _KNOWN_SM_COUNTS:
-        if needle in lower:
+    for pat, sms, cooling, slow_c, shut_c in _KNOWN_SM_COUNTS:
+        if re.search(pat, lower):
             return sms, cooling, slow_c, shut_c
     return 16, "UNKNOWN", 83.0, 92.0
 
@@ -265,7 +267,8 @@ def parse_nvidia_smi(
         default_tdp_w = _float_or_none(cols[7]) if len(cols) > 7 else None
         pstate_raw = cols[8].strip().upper() if len(cols) > 8 else "P8"
         current_pstate = pstate_raw if re.fullmatch(r"P([0-9]|1[0-5])", pstate_raw) else "P8"
-        temp_c = _float_or_none(cols[9]) if len(cols) > 9 else 0.0
+        temp_c = _float_or_none(cols[9]) if len(cols) > 9 else None
+        temp_missing = temp_c is None
         throttle_raw = cols[10] if len(cols) > 10 else "NONE"
         driver_ver = (cols[11].strip() if len(cols) > 11 and cols[11].strip() else "UNKNOWN")[:64]
         ecc_raw = cols[12].strip().lower() if len(cols) > 12 else ""
@@ -285,11 +288,11 @@ def parse_nvidia_smi(
         is_thermal_throttle = (
             "HW_THERMAL_SLOWDOWN" in throttle_reasons
             or "SW_THERMAL_SLOWDOWN" in throttle_reasons
-            or temp_val >= slow_c
+            or (not temp_missing and temp_val >= slow_c)
         )
         if is_thermal_throttle:
             gate = "REJECTED_THERMAL_THROTTLE"
-        elif current_pstate == "P8":
+        elif current_pstate == "P8" or temp_missing:
             gate = "IDLE_P8_UNWARMED"
         elif cooling == "PASSIVE_SERVER":
             gate = "WARN_PASSIVE_AIRFLOW_REQUIRED"
@@ -415,6 +418,14 @@ def parse_nvidia_smi(
                     ),
                 }
             )
+
+    if not accelerators:
+        return unavailable_accelerator_result(
+            "nvidia_smi_query",
+            f"nvidia-smi output contained {len(lines)} line(s) but zero parseable GPU rows.",
+            observed_control=False,
+            control_metric="gpu_rows_parsed",
+        )
 
     return AcceleratorProbeResult(
         availability="AVAILABLE",
@@ -575,13 +586,15 @@ def parse_vulkaninfo(
     loader_m = re.search(r"Vulkan Instance Version:\s*([0-9.]+)", summary_text)
     loader_ver = loader_m.group(1) if loader_m else "UNKNOWN"
 
-    # Split GPU blocks (`GPU0:`, `GPU1:`, ...).
+    # Split GPU blocks (`GPU0:`, `GPU1:`, ...), retaining block key for scoped detail parsing.
     gpu_blocks = re.split(r"(?m)^(?=GPU\d+:)", summary_text)
-    hw_devices: list[dict[str, str]] = []
+    hw_devices: list[tuple[str, dict[str, str]]] = []
     sw_excluded: list[str] = []
     for block in gpu_blocks:
-        if not re.match(r"GPU\d+:", block.strip()):
+        hdr_m = re.match(r"(GPU\d+):", block.strip())
+        if not hdr_m:
             continue
+        gpu_key = hdr_m.group(1)
         fields: dict[str, str] = {}
         for line in block.splitlines():
             if "=" in line:
@@ -592,7 +605,7 @@ def parse_vulkaninfo(
         if _is_software_vulkan_device(dev_name, dev_type):
             sw_excluded.append(dev_name)
             continue
-        hw_devices.append(fields)
+        hw_devices.append((gpu_key, fields))
 
     if not hw_devices:
         base = AcceleratorProbeResult(
@@ -620,7 +633,7 @@ def parse_vulkaninfo(
             allocation_limit_gap_detected=False,
         )
 
-    target = hw_devices[0]
+    selected_key, target = hw_devices[0]
     dev_name = target.get("devicename", "Integrated GPU")[:128]
     api_ver = target.get("apiversion", loader_ver).split()[0][:32]
     driver_name = target.get("drivername", "Unknown Vulkan Driver")[:64]
@@ -637,10 +650,31 @@ def parse_vulkaninfo(
         else "OTHER"
     )
 
-    combined_mem_text = (detailed_text or "") + "\n" + summary_text
+    # Scope memory parsing strictly to the selected hardware GPU block (never bleed llvmpipe).
+    scoped_detail = ""
+    if detailed_text:
+        detail_blocks = re.split(r"(?m)^(?=GPU\d+:)", detailed_text)
+        keyed_blocks: dict[str, str] = {}
+        for dblk in detail_blocks:
+            dm = re.match(r"(GPU\d+):", dblk.strip())
+            if dm:
+                keyed_blocks[dm.group(1)] = dblk
+        if keyed_blocks:
+            if selected_key in keyed_blocks:
+                scoped_detail = keyed_blocks[selected_key]
+            else:
+                # Match by deviceName if GPU indices differ between summary and detailed output.
+                for dblk in keyed_blocks.values():
+                    if dev_name.lower() in dblk.lower():
+                        scoped_detail = dblk
+                        break
+        else:
+            scoped_detail = detailed_text
+
     heaps, mem_types, single_alloc_gib = _parse_vulkan_memory_blocks(
-        combined_mem_text, host_readback_map
+        scoped_detail, host_readback_map
     )
+    combined_mem_text = scoped_detail
 
     if not heaps:
         uma_fallback = round((total_system_ram_gib or 16.0) * 0.75, 2)
@@ -921,21 +955,73 @@ def parse_intel_npu_openvino(
     if cos_min is not None:
         cos_min = max(-1.0, min(1.0, cos_min))
 
-    compiler_int = int(compiler_ver) if compiler_ver.isdigit() else None
-    lower_text = cleaned.lower()
-    ov_40411 = (
-        "openvino#40411" in lower_text
-        or "odd_batch" in lower_text
-        or (compiler_int is not None and compiler_int <= 524293)
+    if re.fullmatch(r"0x[0-9a-fA-F]+", compiler_ver):
+        compiler_int: int | None = int(compiler_ver, 16)
+    elif compiler_ver.isdigit():
+        compiler_int = int(compiler_ver)
+    else:
+        compiler_int = None
+
+    # Explicit boolean field overrides text heuristic cleanly.
+    odd_explicit_raw = _extract_kv(cleaned, "odd_batch_corruption_observed")
+    odd_explicit: bool | None = (
+        True
+        if odd_explicit_raw and odd_explicit_raw.lower() in {"true", "1", "yes"}
+        else False
+        if odd_explicit_raw and odd_explicit_raw.lower() in {"false", "0", "no"}
+        else None
     )
-    matmul_i32_f16 = (
-        "matmulinteger" in lower_text
-        or "int32->f16" in lower_text
-        or (compiler_int is not None and compiler_int <= 524293)
+
+    def _has_unnegated_marker(text: str, marker_pat: str) -> bool:
+        for ln in text.splitlines():
+            low = ln.lower()
+            if not re.search(marker_pat, low):
+                continue
+            if re.search(
+                r"\b(?:fixed|resolved|no|not\s+affected|false|mitigated\s+in\s+driver)\b",
+                low,
+            ):
+                continue
+            return True
+        return False
+
+    unknown_compiler = compiler_int is None
+    ov_text_hit = _has_unnegated_marker(cleaned, r"openvino#40411|\bodd_batch\b")
+    mm_text_hit = _has_unnegated_marker(cleaned, r"\bmatmulinteger\b|int32->f16")
+
+    if odd_explicit is False and compiler_int is not None and compiler_int > 524293:
+        ov_40411 = False
+    else:
+        ov_40411 = bool(
+            unknown_compiler
+            or odd_explicit is True
+            or ov_text_hit
+            or (compiler_int is not None and compiler_int <= 524293)
+        )
+    matmul_i32_f16 = bool(
+        unknown_compiler or mm_text_hit or (compiler_int is not None and compiler_int <= 524293)
     )
 
     errata: list[dict[str, Any]] = []
-    if ov_40411:
+    if unknown_compiler:
+        errata.append(
+            {
+                "erratum_id": "err-npu-compiler-unknown-fail-closed",
+                "component": "NPU_COMPILER",
+                "status": "ACTIVE",
+                "severity": "HIGH",
+                "upstream_ref": None,
+                "summary": (
+                    f"NPU compiler version {compiler_ver!r} could not be parsed as integer/hex; "
+                    "failing closed on FakeQuantize and quant mode eligibility."
+                ),
+                "trigger_condition": "Missing, semver, or unparseable compiler_version.",
+                "mitigation": (
+                    "Pin static batch=1 and verify Tier 1 cosine before enabling quant modes."
+                ),
+            }
+        )
+    if ov_40411 and not unknown_compiler:
         errata.append(
             {
                 "erratum_id": "err-npu-odd-batch-and-fq",
@@ -953,7 +1039,7 @@ def parse_intel_npu_openvino(
                 ),
             }
         )
-    if matmul_i32_f16:
+    if matmul_i32_f16 and not unknown_compiler:
         errata.append(
             {
                 "erratum_id": "err-npu-matmul-integer-i32-f16",
@@ -1008,13 +1094,17 @@ def parse_intel_npu_openvino(
         "busy_time_delta_us": busy_us,
         "lowering_invariants": {
             "max_verified_static_batch": 1,
-            "supports_fake_quantize": not ov_40411,
+            "supports_fake_quantize": (not ov_40411 and not unknown_compiler),
             "verified_quant_modes": (
-                ["FP32", "FP16", "INT8_WEIGHTS_ONLY_U8_GS_NEG1_ZERO_FQ"]
+                []
+                if unknown_compiler
+                else ["FP32", "FP16", "INT8_WEIGHTS_ONLY_U8_GS_NEG1_ZERO_FQ"]
                 if ov_40411
                 else ["FP32", "FP16", "INT8_QDQ_FAKEQUANT"]
             ),
-            "odd_batch_corruption_observed": ov_40411,
+            "odd_batch_corruption_observed": (
+                False if (odd_explicit is False and not unknown_compiler) else ov_40411
+            ),
             "reference_cosine_min_verified": cos_min,
         },
         "probe_envelope": {
@@ -1026,10 +1116,10 @@ def parse_intel_npu_openvino(
                 "probe_name": "intel_npu_openvino_parse",
                 "control_metric": "compiler_version_parsed",
                 "observed_value": compiler_ver,
-                "passed": compiler_ver != "UNKNOWN",
+                "passed": not unknown_compiler,
                 "note": (
                     f"Parsed NPU compiler={compiler_ver}, ov_40411={ov_40411}, "
-                    f"matmul_i32_f16={matmul_i32_f16}."
+                    f"matmul_i32_f16={matmul_i32_f16}, fail_closed={unknown_compiler}."
                 ),
             },
         },

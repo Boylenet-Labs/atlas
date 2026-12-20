@@ -58,14 +58,19 @@ def _cmd_validate(args: argparse.Namespace) -> int:
 
     report = validate_manifest(parsed, semantic_checks=not args.no_semantic_checks)
     opsec_findings = []
+    opsec_status = "SKIPPED (LOCAL_RAW)"
     if not args.skip_opsec:
         ctx = SanitizeContext.from_local_host()
         if isinstance(parsed, dict) and parsed.get("opsec_profile") == "PUBLIC_SANITIZED":
             opsec_findings = scan_manifest_opsec(parsed, context=ctx)
+            opsec_status = "OPSEC OK" if not opsec_findings else "OPSEC FAIL"
+    else:
+        opsec_status = "OPSEC SKIPPED (--skip-opsec)"
 
     ok = report.valid and len(opsec_findings) == 0
     if args.json:
         payload = report.to_dict()
+        payload["opsec_status"] = opsec_status
         payload["opsec_finding_count"] = len(opsec_findings)
         payload["opsec_findings"] = [f.to_dict() for f in opsec_findings]
         payload["valid"] = ok
@@ -73,7 +78,7 @@ def _cmd_validate(args: argparse.Namespace) -> int:
     elif ok:
         print(
             f"PASS: {target} ({report.manifest_type}, {len(raw_bytes)} bytes, "
-            "RFC 8259 + Draft 2020-12 + semantics + OPSEC OK)"
+            f"RFC 8259 + Draft 2020-12 + semantics + fingerprints + {opsec_status})"
         )
     else:
         for err in report.errors:

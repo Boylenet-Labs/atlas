@@ -116,3 +116,84 @@ def test_skylake_sp_evc_masked_features_and_vpmu_could_not_look() -> None:
     assert virt["vpmu_probe"]["status"] == "COULD_NOT_LOOK"
     assert virt["vpmu_probe"]["positive_control"]["passed"] is True
     assert any(e["erratum_id"] == "err-evc-masked-features" for e in res.errata)
+
+
+def test_b4_three_tier_hybrid_unique_group_ids() -> None:
+    from atlas.probes.cpu_numa import CpuSysfsCache, CpuSysfsEntry
+
+    cpus = [
+        CpuSysfsEntry(
+            0,
+            0,
+            0,
+            (0,),
+            "core",
+            (CpuSysfsCache(1, "DATA", 48, (0,), 64), CpuSysfsCache(2, "UNIFIED", 2048, (0,), 64)),
+        ),
+        CpuSysfsEntry(
+            1,
+            0,
+            4,
+            (1,),
+            "atom",
+            (CpuSysfsCache(1, "DATA", 32, (1,), 64), CpuSysfsCache(2, "UNIFIED", 4096, (1, 2), 64)),
+        ),
+        CpuSysfsEntry(
+            2,
+            0,
+            5,
+            (2,),
+            "atom",
+            (CpuSysfsCache(1, "DATA", 32, (2,), 64), CpuSysfsCache(2, "UNIFIED", 4096, (1, 2), 64)),
+        ),
+        CpuSysfsEntry(
+            3,
+            0,
+            8,
+            (3,),
+            "atom",
+            (CpuSysfsCache(1, "DATA", 32, (3,), 64), CpuSysfsCache(2, "UNIFIED", 2048, (3,), 64)),
+        ),
+    ]
+    proc = "\n\n".join(
+        f"processor\t: {c.cpu_id}\nvendor_id\t: GenuineIntel\nphysical id\t: 0\n"
+        f"core id\t\t: {c.core_id}\nflags\t\t: sse4_2 avx2"
+        for c in cpus
+    )
+    res = build_cpu_topology(proc_cpuinfo_text=proc, sysfs_cpus=cpus)
+    gids = [g["group_id"] for g in res.cpu["core_groups"]]
+    assert len(gids) == len(set(gids)) == 3
+    classes = {g["core_class"] for g in res.cpu["core_groups"]}
+    assert classes == {"P_CORE", "E_CORE", "LP_E_CORE"}
+
+
+def test_b7_aarch64_no_fabricated_sse42_and_reject_unsupported_arch() -> None:
+    import json
+
+    import pytest
+
+    arm_lscpu = json.dumps(
+        {
+            "lscpu": [
+                {"field": "Architecture:", "data": "aarch64"},
+                {"field": "Vendor ID:", "data": "ARM"},
+                {"field": "Model name:", "data": "Neoverse-V2"},
+                {"field": "Flags:", "data": "fp asimd aes pmull"},
+            ]
+        }
+    )
+    arm_proc = "processor\t: 0\nflags\t\t: fp asimd aes pmull\n"
+    res = build_cpu_topology(proc_cpuinfo_text=arm_proc, lscpu_json_raw=arm_lscpu)
+    assert res.cpu["architecture"] == "aarch64"
+    assert res.cpu["core_groups"][0]["isa_extensions"] == []
+
+    ppc_lscpu = json.dumps(
+        {
+            "lscpu": [
+                {"field": "Architecture:", "data": "ppc64le"},
+                {"field": "Model name:", "data": "POWER10"},
+            ]
+        }
+    )
+    with pytest.raises(ValueError, match="Unsupported architecture"):
+        build_cpu_topology(proc_cpuinfo_text=arm_proc, lscpu_json_raw=ppc_lscpu)

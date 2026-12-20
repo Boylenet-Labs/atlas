@@ -51,17 +51,37 @@ def test_cli_live_local_probe_sanitized_no_leaks(tmp_path: Path) -> None:
         assert user not in lower_raw
 
 
-def test_cli_validate_diff_export_nfd(tmp_path: Path) -> None:
+def test_cli_validate_diff_export_nfd(tmp_path: Path, capsys: object) -> None:
+    import pytest
+
+    assert isinstance(capsys, pytest.CaptureFixture)
     # Validate reference sample cluster via CLI.
     assert main(["validate", str(SAMPLE_CLUSTER_PATH), "--json"]) == 0
+    _ = capsys.readouterr()
 
     # Validate invalid duplicate-key JSON fails closed.
     bad_file = tmp_path / "bad.json"
     bad_file.write_text('{"a": 1, "a": 2}', encoding="utf-8")
     assert main(["validate", str(bad_file)]) == 1
+    _ = capsys.readouterr()
 
     # Diff sample cluster against itself succeeds with 0 findings.
+    from atlas.diff import diff_manifests
+
+    sample_data = json.loads(SAMPLE_CLUSTER_PATH.read_text(encoding="utf-8"))
+    assert diff_manifests(sample_data, sample_data).findings == ()
     assert main(["diff", str(SAMPLE_CLUSTER_PATH), str(SAMPLE_CLUSTER_PATH), "--json"]) == 0
+    diff_out = json.loads(capsys.readouterr().out)
+    assert diff_out["finding_count"] == 0
+
+    # LOW: LOCAL_RAW validation must NOT report OPSEC OK.
+    raw_node = json.loads(json.dumps(sample_data["nodes"][0]))
+    raw_node["opsec_profile"] = "LOCAL_RAW"
+    raw_path = tmp_path / "local_raw.json"
+    raw_path.write_text(json.dumps(raw_node), encoding="utf-8")
+    assert main(["validate", str(raw_path), "--json"]) == 0
+    raw_out = json.loads(capsys.readouterr().out)
+    assert raw_out["opsec_status"] == "SKIPPED (LOCAL_RAW)"
 
     # Export NFD/DRA preview to file.
     nfd_out = tmp_path / "nfd.json"
