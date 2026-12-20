@@ -1,0 +1,1193 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://boylenet-labs.example/schemas/atlas_node_v1.schema.json",
+  "title": "Boylenet Atlas Node & Cluster Topology Manifest (v1)",
+  "description": "Strict RFC 8259 portable manifest describing hardware capabilities, reconciled CPU/cache/NUMA/PCIe topology, multi-vendor accelerators, network/RDMA/USB-C reachability, driver errata, and empirical roofline calibration stamps.",
+  "oneOf": [
+    { "$ref": "#/$defs/NodeManifest" },
+    { "$ref": "#/$defs/ClusterManifest" }
+  ],
+  "$defs": {
+    "Sha256Hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase 64-character SHA-256 hex digest."
+    },
+    "Identifier": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$",
+      "description": "OPSEC-safe logical identifier (no paths, spaces, or private hostnames)."
+    },
+    "PciBdf": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\\.[0-7]$",
+      "description": "Canonical lowercase PCI domain:bus:device.function address."
+    },
+    "PciVendorDevice": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{4}:[0-9a-f]{4}$",
+      "description": "Canonical lowercase PCI vendor:device ID."
+    },
+    "IsoUtcTimestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$",
+      "description": "UTC RFC 3339 timestamp ending in Z."
+    },
+    "ProbeStatus": {
+      "type": "string",
+      "enum": ["FOUND", "FOUND_NONE", "COULD_NOT_LOOK"],
+      "description": "Three-valued Rule 6 discovery outcome. COULD_NOT_LOOK is never permission."
+    },
+    "OpsecProfile": {
+      "type": "string",
+      "enum": ["PUBLIC_SANITIZED", "LOCAL_RAW"],
+      "description": "Publication hygiene tier. PUBLIC_SANITIZED forbids private IPs, hostnames, paths, MACs, GPU UUIDs, and credentials."
+    },
+    "DataProvenance": {
+      "type": "string",
+      "enum": ["LIVE_PROBE", "SYNTHETIC_ILLUSTRATIVE_EXAMPLE", "CI_FIXTURE"],
+      "description": "Origin classification so illustrative examples are never confused with measured hardware receipts."
+    },
+    "PositiveControl": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["probe_name", "control_metric", "observed_value", "passed", "note"],
+      "properties": {
+        "probe_name": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "control_metric": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "observed_value": {
+          "type": ["number", "integer", "string", "boolean"],
+          "description": "Concrete non-empty evidence returned by the companion control probe."
+        },
+        "passed": { "type": "boolean" },
+        "note": { "type": "string", "minLength": 1, "maxLength": 512 }
+      },
+      "description": "Rule 7 companion positive control proving the enumerator functions when a query returns zero items or cannot look."
+    },
+    "ProbeEnvelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "count", "positive_control", "poison_sentinel_checked"],
+      "properties": {
+        "status": { "$ref": "#/$defs/ProbeStatus" },
+        "count": { "type": ["integer", "null"], "minimum": 0 },
+        "error_reason": { "type": ["string", "null"], "maxLength": 512 },
+        "positive_control": { "$ref": "#/$defs/PositiveControl" },
+        "poison_sentinel_checked": {
+          "type": "boolean",
+          "description": "True if output structs were pre-filled with 0xAA/0xFFFFFFFF sentinels before calling C/driver APIs."
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "FOUND" } } },
+          "then": { "properties": { "count": { "type": "integer", "minimum": 1 } } }
+        },
+        {
+          "if": { "properties": { "status": { "const": "FOUND_NONE" } } },
+          "then": { "properties": { "count": { "const": 0 } } }
+        },
+        {
+          "if": { "properties": { "status": { "const": "COULD_NOT_LOOK" } } },
+          "then": {
+            "required": ["error_reason"],
+            "properties": {
+              "count": { "type": "null" },
+              "error_reason": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      ]
+    },
+    "DriverErratum": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "erratum_id",
+        "component",
+        "status",
+        "severity",
+        "summary",
+        "trigger_condition",
+        "mitigation"
+      ],
+      "properties": {
+        "erratum_id": { "$ref": "#/$defs/Identifier" },
+        "component": {
+          "type": "string",
+          "enum": [
+            "CPU_CPUID",
+            "OS_KERNEL",
+            "HYPERVISOR",
+            "VULKAN",
+            "LEVEL_ZERO",
+            "CUDA",
+            "NVML",
+            "NPU_COMPILER",
+            "RDMA_ROCE",
+            "USB_C_DBC",
+            "HWLOC",
+            "OTHER"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "MITIGATED", "FIXED_IN_CURRENT_REV", "HISTORICAL_OBSERVED"]
+        },
+        "severity": { "type": "string", "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO"] },
+        "upstream_ref": { "type": ["string", "null"], "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "trigger_condition": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "mitigation": { "type": "string", "minLength": 1, "maxLength": 512 }
+      }
+    },
+    "Fingerprints": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hardware_fp",
+        "firmware_fp",
+        "software_fp",
+        "topology_fp",
+        "roofline_fp"
+      ],
+      "properties": {
+        "hardware_fp": { "$ref": "#/$defs/Sha256Hex" },
+        "firmware_fp": { "$ref": "#/$defs/Sha256Hex" },
+        "software_fp": { "$ref": "#/$defs/Sha256Hex" },
+        "topology_fp": { "$ref": "#/$defs/Sha256Hex" },
+        "roofline_fp": {
+          "oneOf": [{ "$ref": "#/$defs/Sha256Hex" }, { "type": "null" }]
+        }
+      }
+    },
+    "CacheLevel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "level",
+        "cache_type",
+        "size_kib",
+        "shared_by_physical_cores",
+        "shared_by_logical_processors",
+        "line_size_bytes",
+        "cpuid_0x4_max_ids_sharing",
+        "cpuid_0x1f_domain_lp",
+        "sysfs_shared_cpu_count",
+        "reconciliation_source",
+        "legacy_xbyak_bug_detected",
+        "legacy_xbyak_per_core_kib"
+      ],
+      "properties": {
+        "level": { "type": "integer", "minimum": 1, "maximum": 4 },
+        "cache_type": { "type": "string", "enum": ["DATA", "INSTRUCTION", "UNIFIED"] },
+        "size_kib": { "type": "integer", "minimum": 1 },
+        "shared_by_physical_cores": { "type": "integer", "minimum": 1 },
+        "shared_by_logical_processors": { "type": "integer", "minimum": 1 },
+        "line_size_bytes": { "type": "integer", "minimum": 16, "maximum": 512 },
+        "cpuid_0x4_max_ids_sharing": { "type": ["integer", "null"], "minimum": 1 },
+        "cpuid_0x1f_domain_lp": { "type": ["integer", "null"], "minimum": 1 },
+        "sysfs_shared_cpu_count": { "type": ["integer", "null"], "minimum": 1 },
+        "reconciliation_source": {
+          "type": "string",
+          "enum": ["SYSFS_GROUND_TRUTH", "CPUID_0X1F_BOUNDED", "CPUID_0XB_BOUNDED", "CPUID_0X4_ONLY_UNVERIFIED"]
+        },
+        "legacy_xbyak_bug_detected": { "type": "boolean" },
+        "legacy_xbyak_per_core_kib": { "type": ["number", "null"], "minimum": 0 }
+      }
+    },
+    "CoreGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "group_id",
+        "core_class",
+        "microarchitecture",
+        "physical_cores",
+        "logical_processors",
+        "smt_width",
+        "cpuid_0x1a_core_type",
+        "caches",
+        "isa_extensions"
+      ],
+      "properties": {
+        "group_id": { "$ref": "#/$defs/Identifier" },
+        "core_class": { "type": "string", "enum": ["P_CORE", "E_CORE", "LP_E_CORE", "HOMOGENEOUS", "VCPU"] },
+        "microarchitecture": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "physical_cores": { "type": "integer", "minimum": 1 },
+        "logical_processors": { "type": "integer", "minimum": 1 },
+        "smt_width": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "cpuid_0x1a_core_type": { "type": ["string", "null"], "pattern": "^0x[0-9a-fA-F]{8}$" },
+        "caches": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/CacheLevel" }
+        },
+        "isa_extensions": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+        }
+      }
+    },
+    "CoreIdReconciliation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "canonical_physical_cores",
+        "unique_package_core_pairs",
+        "legacy_max_core_id_plus_one",
+        "discrepancy_detected",
+        "discrepancy_cause"
+      ],
+      "properties": {
+        "canonical_physical_cores": { "type": "integer", "minimum": 1 },
+        "unique_package_core_pairs": { "type": "integer", "minimum": 1 },
+        "legacy_max_core_id_plus_one": { "type": "integer", "minimum": 1 },
+        "discrepancy_detected": { "type": "boolean" },
+        "discrepancy_cause": {
+          "type": "string",
+          "enum": ["NONE", "SPARSE_CORE_IDS", "CROSS_SOCKET_CORE_ID_REUSE", "BOTH_SPARSE_AND_CROSS_SOCKET"]
+        }
+      }
+    },
+    "NumaNode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "numa_node_id",
+        "is_virtual",
+        "memory_gib",
+        "hugepages_2mib_total",
+        "logical_processor_count",
+        "attached_core_groups"
+      ],
+      "properties": {
+        "numa_node_id": { "type": "integer", "minimum": 0 },
+        "is_virtual": { "type": "boolean" },
+        "memory_gib": { "type": "number", "exclusiveMinimum": 0 },
+        "hugepages_2mib_total": { "type": "integer", "minimum": 0 },
+        "logical_processor_count": { "type": "integer", "minimum": 1 },
+        "attached_core_groups": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/Identifier" }
+        }
+      }
+    },
+    "VirtualizationInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hypervisor_detected",
+        "hypervisor_vendor",
+        "vnuma_alignment",
+        "cpu_feature_mask_status",
+        "evc_baseline",
+        "cpuid_advertised_features",
+        "os_enabled_features",
+        "masked_features",
+        "vpmu_probe"
+      ],
+      "properties": {
+        "hypervisor_detected": { "type": "boolean" },
+        "hypervisor_vendor": { "type": ["string", "null"], "maxLength": 64 },
+        "vnuma_alignment": {
+          "type": "string",
+          "enum": ["BARE_METAL", "ALIGNED", "MISALIGNED_WARNING", "UNKNOWN"]
+        },
+        "cpu_feature_mask_status": {
+          "type": "string",
+          "enum": ["NATIVE", "EVC_MASKED", "PV_HIDDEN", "UNKNOWN"]
+        },
+        "evc_baseline": { "type": ["string", "null"], "maxLength": 128 },
+        "cpuid_advertised_features": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+        },
+        "os_enabled_features": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+        },
+        "masked_features": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "description": "Features expected for the silicon stepping or host family but masked or disabled inside the guest."
+        },
+        "vpmu_probe": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "cpuid_0xa_version", "general_counters", "perf_event_paranoid", "positive_control"],
+          "properties": {
+            "status": { "$ref": "#/$defs/ProbeStatus" },
+            "cpuid_0xa_version": { "type": ["integer", "null"], "minimum": 0 },
+            "general_counters": { "type": ["integer", "null"], "minimum": 0 },
+            "perf_event_paranoid": { "type": ["integer", "null"], "minimum": -1, "maximum": 4 },
+            "positive_control": { "$ref": "#/$defs/PositiveControl" }
+          }
+        }
+      }
+    },
+    "CpuTopology": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sku_model",
+        "vendor",
+        "architecture",
+        "cpuid_signature",
+        "sockets",
+        "is_hybrid",
+        "total_logical_processors",
+        "core_id_reconciliation",
+        "core_groups",
+        "numa_nodes",
+        "numa_distance_matrix",
+        "virtualization",
+        "probe_envelope"
+      ],
+      "properties": {
+        "sku_model": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "vendor": { "type": "string", "enum": ["INTEL", "AMD", "ARM", "RISCV", "OTHER"] },
+        "architecture": { "type": "string", "enum": ["x86_64", "aarch64", "riscv64"] },
+        "cpuid_signature": { "type": ["string", "null"], "pattern": "^0x[0-9a-fA-F]{8}$" },
+        "sockets": { "type": "integer", "minimum": 1 },
+        "is_hybrid": { "type": "boolean" },
+        "total_logical_processors": { "type": "integer", "minimum": 1 },
+        "core_id_reconciliation": { "$ref": "#/$defs/CoreIdReconciliation" },
+        "core_groups": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/CoreGroup" }
+        },
+        "numa_nodes": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/NumaNode" }
+        },
+        "numa_distance_matrix": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "integer", "minimum": 10, "maximum": 255 }
+          }
+        },
+        "virtualization": { "$ref": "#/$defs/VirtualizationInfo" },
+        "probe_envelope": { "$ref": "#/$defs/ProbeEnvelope" }
+      }
+    },
+    "PcieLinkSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["generation", "width_lanes"],
+      "properties": {
+        "generation": { "type": "integer", "minimum": 1, "maximum": 7 },
+        "width_lanes": { "type": "integer", "enum": [1, 2, 4, 8, 16, 32] }
+      }
+    },
+    "PcieDevice": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "device_ref",
+        "bdf",
+        "vendor_device",
+        "class_label",
+        "driver",
+        "numa_node_id",
+        "numa_node_sysfs_unknown",
+        "max_link",
+        "current_link",
+        "link_downgraded",
+        "iommu_group",
+        "iommu_mode",
+        "acs_blocks_p2p",
+        "sriov_capable",
+        "sriov_num_vfs",
+        "sriov_max_vfs"
+      ],
+      "properties": {
+        "device_ref": { "$ref": "#/$defs/Identifier" },
+        "bdf": { "$ref": "#/$defs/PciBdf" },
+        "vendor_device": { "$ref": "#/$defs/PciVendorDevice" },
+        "class_label": {
+          "type": "string",
+          "enum": ["DISCRETE_GPU", "INTEGRATED_GPU", "NPU", "RDMA_NIC", "ETH_NIC", "USB_HOST_CTRL", "NVME", "SWITCH_BRIDGE", "OTHER"]
+        },
+        "driver": { "type": ["string", "null"], "maxLength": 64 },
+        "numa_node_id": { "type": ["integer", "null"], "minimum": 0 },
+        "numa_node_sysfs_unknown": {
+          "type": "boolean",
+          "description": "True when Linux sysfs numa_node reported -1."
+        },
+        "max_link": { "$ref": "#/$defs/PcieLinkSpec" },
+        "current_link": { "$ref": "#/$defs/PcieLinkSpec" },
+        "link_downgraded": { "type": "boolean" },
+        "iommu_group": { "type": ["integer", "null"], "minimum": 0 },
+        "iommu_mode": { "type": "string", "enum": ["PASSTHROUGH", "STRICT_DMA", "DISABLED", "UNKNOWN"] },
+        "acs_blocks_p2p": { "type": ["boolean", "null"] },
+        "sriov_capable": { "type": "boolean" },
+        "sriov_num_vfs": { "type": "integer", "minimum": 0 },
+        "sriov_max_vfs": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "IntraNodeP2pLink": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["src_device_ref", "dst_device_ref", "path_type", "p2p_supported", "bidirectional_gib_s"],
+      "properties": {
+        "src_device_ref": { "$ref": "#/$defs/Identifier" },
+        "dst_device_ref": { "$ref": "#/$defs/Identifier" },
+        "path_type": {
+          "type": "string",
+          "enum": ["PCIE_SWITCH_PIX", "PCIE_HOST_BRIDGE_PHB", "CROSS_NUMA_NODE", "CROSS_SOCKET_UPI_QPI", "NVLINK_OR_DIRECT", "UMA_SHARED", "BLOCKED_BY_ACS", "UNKNOWN"]
+        },
+        "p2p_supported": { "type": "boolean" },
+        "bidirectional_gib_s": { "type": ["number", "null"], "minimum": 0 }
+      }
+    },
+    "TensorPrecisionSupport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fp32_cuda", "fp16_tc", "bf16_tc", "tf32_tc", "fp8_tc", "int8_tc", "int4_tc"],
+      "properties": {
+        "fp32_cuda": { "type": "boolean" },
+        "fp16_tc": { "type": "boolean" },
+        "bf16_tc": { "type": "boolean" },
+        "tf32_tc": { "type": "boolean" },
+        "fp8_tc": { "type": "boolean" },
+        "int8_tc": { "type": "boolean" },
+        "int4_tc": { "type": "boolean" }
+      }
+    },
+    "DiscreteGpuAccelerator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "accel_id",
+        "kind",
+        "sku_model",
+        "vendor",
+        "device_ref",
+        "vram_total_mib",
+        "vram_usable_gib",
+        "cuda_compute_capability",
+        "sm_count",
+        "shared_mem_default_kib",
+        "shared_mem_optin_kib",
+        "tensor_core_precision",
+        "ecc_enabled",
+        "resizable_bar_enabled",
+        "driver_version",
+        "nvml_thermal",
+        "probe_envelope"
+      ],
+      "properties": {
+        "accel_id": { "$ref": "#/$defs/Identifier" },
+        "kind": { "const": "discrete_gpu" },
+        "sku_model": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "vendor": { "type": "string", "enum": ["NVIDIA", "AMD", "INTEL", "OTHER"] },
+        "device_ref": { "$ref": "#/$defs/Identifier" },
+        "vram_total_mib": { "type": "integer", "minimum": 1 },
+        "vram_usable_gib": { "type": "number", "exclusiveMinimum": 0 },
+        "cuda_compute_capability": { "type": ["string", "null"], "pattern": "^[0-9]+\\.[0-9]+$" },
+        "sm_count": { "type": "integer", "minimum": 1 },
+        "shared_mem_default_kib": { "type": "integer", "minimum": 1 },
+        "shared_mem_optin_kib": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Opt-in dynamic shared memory limit (e.g., 64 KiB on Turing sm_75, requiring cudaFuncSetAttribute)."
+        },
+        "tensor_core_precision": { "$ref": "#/$defs/TensorPrecisionSupport" },
+        "ecc_enabled": { "type": ["boolean", "null"] },
+        "resizable_bar_enabled": { "type": ["boolean", "null"] },
+        "driver_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "nvml_thermal": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cooling_class",
+            "idle_pstate",
+            "current_pstate",
+            "temp_c",
+            "slowdown_temp_c",
+            "shutdown_temp_c",
+            "power_cap_w",
+            "default_tdp_w",
+            "throttle_reasons",
+            "throttle_gate_status"
+          ],
+          "properties": {
+            "cooling_class": { "type": "string", "enum": ["PASSIVE_SERVER", "ACTIVE_BLOWER", "ACTIVE_OPEN_AIR", "LIQUID", "UNKNOWN"] },
+            "idle_pstate": { "type": "string", "pattern": "^P([0-9]|1[0-5])$" },
+            "current_pstate": { "type": "string", "pattern": "^P([0-9]|1[0-5])$" },
+            "temp_c": { "type": "number", "minimum": 0, "maximum": 130 },
+            "slowdown_temp_c": { "type": "number", "minimum": 40, "maximum": 130 },
+            "shutdown_temp_c": { "type": "number", "minimum": 45, "maximum": 135 },
+            "power_cap_w": { "type": "number", "exclusiveMinimum": 0 },
+            "default_tdp_w": { "type": "number", "exclusiveMinimum": 0 },
+            "throttle_reasons": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "NONE",
+                  "GPU_IDLE",
+                  "HW_THERMAL_SLOWDOWN",
+                  "SW_THERMAL_SLOWDOWN",
+                  "HW_POWER_BRAKE_SLOWDOWN",
+                  "SW_POWER_CAP",
+                  "SYNC_BOOST"
+                ]
+              }
+            },
+            "throttle_gate_status": {
+              "type": "string",
+              "enum": ["CLEAN_STEADY_STATE", "WARN_PASSIVE_AIRFLOW_REQUIRED", "REJECTED_THERMAL_THROTTLE", "IDLE_P8_UNWARMED"]
+            }
+          }
+        },
+        "probe_envelope": { "$ref": "#/$defs/ProbeEnvelope" }
+      }
+    },
+    "VulkanHeap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["heap_index", "size_gib", "device_local", "multi_instance", "classification"],
+      "properties": {
+        "heap_index": { "type": "integer", "minimum": 0 },
+        "size_gib": { "type": "number", "exclusiveMinimum": 0 },
+        "device_local": { "type": "boolean" },
+        "multi_instance": { "type": "boolean" },
+        "classification": {
+          "type": "string",
+          "enum": ["DISCRETE_VRAM", "UMA_SINGLE_HEAP", "HOST_SYSMEM", "REBAR_APERTURE"]
+        }
+      }
+    },
+    "VulkanMemoryType": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type_index",
+        "heap_index",
+        "flags",
+        "caching_mode",
+        "host_readback_gib_s",
+        "wc_readback_trap"
+      ],
+      "properties": {
+        "type_index": { "type": "integer", "minimum": 0 },
+        "heap_index": { "type": "integer", "minimum": 0 },
+        "flags": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": ["DEVICE_LOCAL", "HOST_VISIBLE", "HOST_COHERENT", "HOST_CACHED", "LAZILY_ALLOCATED", "PROTECTED"]
+          }
+        },
+        "caching_mode": {
+          "type": "string",
+          "enum": ["DEVICE_LOCAL_WC", "HOST_CACHED_WB", "DEVICE_LOCAL_ONLY", "UNCACHED", "UNKNOWN"]
+        },
+        "host_readback_gib_s": { "type": ["number", "null"], "minimum": 0 },
+        "wc_readback_trap": { "type": "boolean" }
+      }
+    },
+    "IntegratedGpuAccelerator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "accel_id",
+        "kind",
+        "sku_model",
+        "vendor",
+        "device_ref",
+        "vulkan",
+        "level_zero",
+        "uma_budget",
+        "probe_envelope"
+      ],
+      "properties": {
+        "accel_id": { "$ref": "#/$defs/Identifier" },
+        "kind": { "const": "integrated_gpu" },
+        "sku_model": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "vendor": { "type": "string", "enum": ["INTEL", "AMD", "APPLE", "OTHER"] },
+        "device_ref": { "$ref": "#/$defs/Identifier" },
+        "vulkan": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "loader_version",
+            "instance_api_version_requested",
+            "device_api_version",
+            "driver_name",
+            "driver_version",
+            "pci_bus_info_ext_advertised",
+            "timeline_semaphore_ext_advertised",
+            "software_fallback_excluded",
+            "subgroup_size",
+            "single_heap_wc_trap_detected",
+            "heaps",
+            "memory_types"
+          ],
+          "properties": {
+            "loader_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+            "instance_api_version_requested": { "type": "string", "minLength": 1, "maxLength": 32 },
+            "device_api_version": { "type": "string", "minLength": 1, "maxLength": 32 },
+            "driver_name": { "type": "string", "minLength": 1, "maxLength": 64 },
+            "driver_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+            "pci_bus_info_ext_advertised": { "type": "boolean" },
+            "timeline_semaphore_ext_advertised": { "type": "boolean" },
+            "software_fallback_excluded": { "type": "boolean" },
+            "subgroup_size": { "type": "integer", "enum": [8, 16, 32, 64, 128] },
+            "single_heap_wc_trap_detected": { "type": "boolean" },
+            "heaps": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/VulkanHeap" }
+            },
+            "memory_types": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/VulkanMemoryType" }
+            }
+          }
+        },
+        "level_zero": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "probe_status",
+            "loader_version",
+            "backend_driver_version",
+            "device_arch",
+            "subgroup_sizes",
+            "eu_or_xe_core_count",
+            "default_fp16_quant_nan_observed"
+          ],
+          "properties": {
+            "probe_status": { "$ref": "#/$defs/ProbeStatus" },
+            "loader_version": { "type": ["string", "null"], "maxLength": 64 },
+            "backend_driver_version": { "type": ["string", "null"], "maxLength": 64 },
+            "device_arch": { "type": ["string", "null"], "maxLength": 64 },
+            "subgroup_sizes": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": { "type": "integer", "enum": [8, 16, 32, 64] }
+            },
+            "eu_or_xe_core_count": { "type": ["integer", "null"], "minimum": 1 },
+            "default_fp16_quant_nan_observed": { "type": ["boolean", "null"] }
+          }
+        },
+        "uma_budget": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "total_system_ram_gib",
+            "vulkan_reported_budget_gib",
+            "kernel_safe_budget_gib",
+            "cgroup_memory_limit_gib"
+          ],
+          "properties": {
+            "total_system_ram_gib": { "type": "number", "exclusiveMinimum": 0 },
+            "vulkan_reported_budget_gib": { "type": "number", "exclusiveMinimum": 0 },
+            "kernel_safe_budget_gib": { "type": "number", "exclusiveMinimum": 0 },
+            "cgroup_memory_limit_gib": { "type": ["number", "null"], "exclusiveMinimum": 0 }
+          }
+        },
+        "probe_envelope": { "$ref": "#/$defs/ProbeEnvelope" }
+      }
+    },
+    "NpuAccelerator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "accel_id",
+        "kind",
+        "sku_model",
+        "vendor",
+        "device_ref",
+        "kernel_driver",
+        "kernel_driver_version",
+        "firmware_version",
+        "compiler_version",
+        "compiler_type",
+        "loader_path_status",
+        "accel_node_present",
+        "busy_time_delta_us",
+        "lowering_invariants",
+        "probe_envelope"
+      ],
+      "properties": {
+        "accel_id": { "$ref": "#/$defs/Identifier" },
+        "kind": { "const": "npu" },
+        "sku_model": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "vendor": { "type": "string", "enum": ["INTEL", "AMD", "QUALCOMM", "OTHER"] },
+        "device_ref": { "$ref": "#/$defs/Identifier" },
+        "kernel_driver": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "kernel_driver_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "firmware_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "compiler_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "compiler_type": { "type": "string", "enum": ["DRIVER", "PLUGIN", "UNKNOWN"] },
+        "loader_path_status": {
+          "type": "string",
+          "enum": ["OK", "WHEEL_VS_SYSTEM_PATH_MISMATCH", "MISSING", "UNKNOWN"]
+        },
+        "accel_node_present": { "type": "boolean" },
+        "busy_time_delta_us": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "Positive delta confirms execution hit the NPU rather than falling back silently to CPU."
+        },
+        "lowering_invariants": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "max_verified_static_batch",
+            "supports_fake_quantize",
+            "verified_quant_modes",
+            "odd_batch_corruption_observed",
+            "reference_cosine_min_verified"
+          ],
+          "properties": {
+            "max_verified_static_batch": { "type": "integer", "minimum": 1 },
+            "supports_fake_quantize": { "type": "boolean" },
+            "verified_quant_modes": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "enum": ["FP32", "FP16", "INT8_WEIGHTS_ONLY_U8_GS_NEG1_ZERO_FQ", "INT8_QDQ_FAKEQUANT", "INT4_WEIGHTS_ONLY"]
+              }
+            },
+            "odd_batch_corruption_observed": { "type": "boolean" },
+            "reference_cosine_min_verified": { "type": ["number", "null"], "minimum": -1, "maximum": 1 }
+          }
+        },
+        "probe_envelope": { "$ref": "#/$defs/ProbeEnvelope" }
+      }
+    },
+    "Accelerator": {
+      "oneOf": [
+        { "$ref": "#/$defs/DiscreteGpuAccelerator" },
+        { "$ref": "#/$defs/IntegratedGpuAccelerator" },
+        { "$ref": "#/$defs/NpuAccelerator" }
+      ]
+    },
+    "GidEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gid_index", "roce_version", "addr_family", "usable_for_rocev2"],
+      "properties": {
+        "gid_index": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "roce_version": { "type": "string", "enum": ["IB_ROCE_V1", "ROCE_V2", "UNKNOWN"] },
+        "addr_family": { "type": "string", "enum": ["IPV4_MAPPED", "IPV6_LINK_LOCAL", "IPV6_GLOBAL", "UNKNOWN"] },
+        "usable_for_rocev2": { "type": "boolean" }
+      }
+    },
+    "NetworkInterface": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nic_id",
+        "device_ref",
+        "transport_class",
+        "l2_segment",
+        "link_speed_gbps",
+        "mtu_bytes",
+        "xdp_native_supported",
+        "mptcp_eligible",
+        "rlimit_memlock",
+        "rdma",
+        "usbc_dbc",
+        "probe_envelope"
+      ],
+      "properties": {
+        "nic_id": { "$ref": "#/$defs/Identifier" },
+        "device_ref": { "$ref": "#/$defs/Identifier" },
+        "transport_class": {
+          "type": "string",
+          "enum": ["ETHERNET", "ROCEV2_RDMA", "USB_C_XHCI_DBC", "VIRTUAL_NIC"]
+        },
+        "l2_segment": { "$ref": "#/$defs/Identifier" },
+        "link_speed_gbps": { "type": "number", "exclusiveMinimum": 0 },
+        "mtu_bytes": { "type": "integer", "minimum": 576, "maximum": 65535 },
+        "xdp_native_supported": { "type": ["boolean", "null"] },
+        "mptcp_eligible": { "type": "boolean" },
+        "rlimit_memlock": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["soft_mib", "hard_mib", "unlimited", "ibv_reg_mr_probe_ok"],
+          "properties": {
+            "soft_mib": { "type": ["integer", "null"], "minimum": 0 },
+            "hard_mib": { "type": ["integer", "null"], "minimum": 0 },
+            "unlimited": { "type": "boolean" },
+            "ibv_reg_mr_probe_ok": { "type": ["boolean", "null"] }
+          }
+        },
+        "rdma": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "hca_class",
+                "selected_gid_index",
+                "gid_table",
+                "pfc_enabled",
+                "ecn_enabled",
+                "dscp_trust"
+              ],
+              "properties": {
+                "hca_class": { "type": "string", "minLength": 1, "maxLength": 64 },
+                "selected_gid_index": { "type": ["integer", "null"], "minimum": 0 },
+                "gid_table": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": { "$ref": "#/$defs/GidEntry" }
+                },
+                "pfc_enabled": { "type": ["boolean", "null"] },
+                "ecn_enabled": { "type": ["boolean", "null"] },
+                "dscp_trust": { "type": ["boolean", "null"] }
+              }
+            }
+          ]
+        },
+        "usbc_dbc": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kernel_module",
+                "superframe_protocol_version",
+                "crc32c_hw_sse42",
+                "tso_enabled",
+                "xdp_devmap_hash",
+                "bfd_liveness_capable"
+              ],
+              "properties": {
+                "kernel_module": { "type": "string", "minLength": 1, "maxLength": 64 },
+                "superframe_protocol_version": { "type": "string", "minLength": 1, "maxLength": 32 },
+                "crc32c_hw_sse42": { "type": "boolean" },
+                "tso_enabled": { "type": "boolean" },
+                "xdp_devmap_hash": { "type": "boolean" },
+                "bfd_liveness_capable": { "type": "boolean" }
+              }
+            }
+          ]
+        },
+        "probe_envelope": { "$ref": "#/$defs/ProbeEnvelope" }
+      }
+    },
+    "PowerMeasurement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["domain", "includes_wall_overhead", "avg_watts", "peak_watts"],
+      "properties": {
+        "domain": {
+          "type": "string",
+          "enum": ["rapl_pkg", "rapl_psys", "nvml_board", "external_wall_meter"]
+        },
+        "includes_wall_overhead": { "type": "boolean" },
+        "avg_watts": { "type": "number", "exclusiveMinimum": 0 },
+        "peak_watts": { "type": "number", "exclusiveMinimum": 0 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "domain": { "enum": ["rapl_pkg", "rapl_psys", "nvml_board"] } } },
+          "then": { "properties": { "includes_wall_overhead": { "const": false } } }
+        },
+        {
+          "if": { "properties": { "domain": { "const": "external_wall_meter" } } },
+          "then": { "properties": { "includes_wall_overhead": { "const": true } } }
+        }
+      ]
+    },
+    "StreamTriadSample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scope", "target_numa_node", "threads", "triad_gib_s", "array_size_mib"],
+      "properties": {
+        "scope": { "type": "string", "enum": ["P_CORE_ONLY", "E_CORE_ONLY", "ALL_CORES", "NUMA_LOCAL", "NUMA_REMOTE"] },
+        "target_numa_node": { "type": "integer", "minimum": 0 },
+        "threads": { "type": "integer", "minimum": 1 },
+        "triad_gib_s": { "type": "number", "exclusiveMinimum": 0 },
+        "array_size_mib": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "GemmRooflineSample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "target_id",
+        "precision",
+        "batch_size",
+        "measured_tflops",
+        "effective_bw_gib_s",
+        "ridge_point_flop_per_byte",
+        "validity"
+      ],
+      "properties": {
+        "target_id": { "$ref": "#/$defs/Identifier" },
+        "precision": { "type": "string", "enum": ["FP32", "FP16", "BF16", "TF32", "FP8", "INT8_TOPS"] },
+        "batch_size": { "type": "integer", "minimum": 1 },
+        "measured_tflops": { "type": "number", "exclusiveMinimum": 0 },
+        "effective_bw_gib_s": { "type": "number", "exclusiveMinimum": 0 },
+        "ridge_point_flop_per_byte": { "type": "number", "exclusiveMinimum": 0 },
+        "validity": {
+          "type": "string",
+          "enum": ["VALID", "INVALID_THERMAL_THROTTLE", "INVALID_COLD_TURBO", "INVALID_WC_HEAP_TRAP", "SKIPPED_VRAM_SPILL"]
+        }
+      }
+    },
+    "PcieBandwidthSample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["device_ref", "memory_type", "h2d_gib_s", "d2h_gib_s", "transfer_mib"],
+      "properties": {
+        "device_ref": { "$ref": "#/$defs/Identifier" },
+        "memory_type": { "type": "string", "enum": ["PINNED", "PAGEABLE", "UMA_ZERO_COPY"] },
+        "h2d_gib_s": { "type": "number", "exclusiveMinimum": 0 },
+        "d2h_gib_s": { "type": "number", "exclusiveMinimum": 0 },
+        "transfer_mib": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "EmpiricalRoofline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "calibration_stamp",
+        "power_measurement",
+        "cpu_stream_triad",
+        "gemm_roofline",
+        "pcie_bandwidth"
+      ],
+      "properties": {
+        "calibration_stamp": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "calibrated_at_utc",
+            "ttl_hours",
+            "software_fp_at_calibration",
+            "firmware_fp_at_calibration",
+            "validity",
+            "prewarm_seconds",
+            "thermal_throttle_free"
+          ],
+          "properties": {
+            "calibrated_at_utc": { "$ref": "#/$defs/IsoUtcTimestamp" },
+            "ttl_hours": { "type": "integer", "minimum": 1, "maximum": 8760 },
+            "software_fp_at_calibration": { "$ref": "#/$defs/Sha256Hex" },
+            "firmware_fp_at_calibration": { "$ref": "#/$defs/Sha256Hex" },
+            "validity": {
+              "type": "string",
+              "enum": ["VALID", "STALE_DRIVER_CHANGE", "STALE_TTL_EXPIRED", "INVALID_THERMAL_THROTTLE", "INVALID_MISSING_MEMLOCK"]
+            },
+            "prewarm_seconds": { "type": "number", "minimum": 0 },
+            "thermal_throttle_free": { "type": "boolean" }
+          }
+        },
+        "power_measurement": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/PowerMeasurement" }]
+        },
+        "cpu_stream_triad": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/StreamTriadSample" }
+        },
+        "gemm_roofline": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/GemmRooflineSample" }
+        },
+        "pcie_bandwidth": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PcieBandwidthSample" }
+        }
+      }
+    },
+    "NodeManifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "manifest_type",
+        "opsec_profile",
+        "provenance",
+        "probe_tier",
+        "captured_at_utc",
+        "node_id",
+        "platform_sku",
+        "os",
+        "cpu",
+        "pcie_devices",
+        "intra_node_p2p_links",
+        "accelerators",
+        "network_interfaces",
+        "driver_errata",
+        "empirical_roofline",
+        "fingerprints"
+      ],
+      "properties": {
+        "schema_version": { "const": "atlas.v1" },
+        "manifest_type": { "const": "node" },
+        "opsec_profile": { "$ref": "#/$defs/OpsecProfile" },
+        "provenance": { "$ref": "#/$defs/DataProvenance" },
+        "probe_tier": { "type": "string", "enum": ["PASSIVE_INVENTORY", "LIGHT_SANITY", "ACTIVE_ROOFLINE"] },
+        "captured_at_utc": { "$ref": "#/$defs/IsoUtcTimestamp" },
+        "node_id": { "$ref": "#/$defs/Identifier" },
+        "platform_sku": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "os": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["family", "distro", "kernel_version", "bios_or_uefi_version", "glibc_version"],
+          "properties": {
+            "family": { "type": "string", "enum": ["LINUX", "WINDOWS", "MACOS", "BSD"] },
+            "distro": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "kernel_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+            "bios_or_uefi_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+            "glibc_version": { "type": ["string", "null"], "maxLength": 32 }
+          }
+        },
+        "cpu": { "$ref": "#/$defs/CpuTopology" },
+        "pcie_devices": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PcieDevice" }
+        },
+        "intra_node_p2p_links": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/IntraNodeP2pLink" }
+        },
+        "accelerators": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Accelerator" }
+        },
+        "network_interfaces": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/NetworkInterface" }
+        },
+        "driver_errata": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/DriverErratum" }
+        },
+        "empirical_roofline": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/EmpiricalRoofline" }]
+        },
+        "fingerprints": { "$ref": "#/$defs/Fingerprints" },
+        "notes": { "type": "string", "maxLength": 1024 }
+      }
+    },
+    "PayloadLadderSample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["payload_kib", "goodput_gib_s", "goodput_gbps", "rtt_p50_us", "rtt_p99_us"],
+      "properties": {
+        "payload_kib": { "type": "integer", "minimum": 1, "maximum": 262144 },
+        "goodput_gib_s": { "type": "number", "minimum": 0 },
+        "goodput_gbps": { "type": "number", "minimum": 0 },
+        "rtt_p50_us": { "type": "number", "exclusiveMinimum": 0 },
+        "rtt_p99_us": { "type": "number", "exclusiveMinimum": 0 }
+      }
+    },
+    "InterNodeLink": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "link_id",
+        "src_node_id",
+        "src_nic_id",
+        "dst_node_id",
+        "dst_nic_id",
+        "transport",
+        "l2_adjacent",
+        "mtu_match",
+        "effective_mtu_bytes",
+        "rocev2_gid_compatible",
+        "memlock_ready",
+        "reachability_status",
+        "payload_ladder",
+        "probe_envelope"
+      ],
+      "properties": {
+        "link_id": { "$ref": "#/$defs/Identifier" },
+        "src_node_id": { "$ref": "#/$defs/Identifier" },
+        "src_nic_id": { "$ref": "#/$defs/Identifier" },
+        "dst_node_id": { "$ref": "#/$defs/Identifier" },
+        "dst_nic_id": { "$ref": "#/$defs/Identifier" },
+        "transport": {
+          "type": "string",
+          "enum": ["ROCEV2_RDMA", "TCP_ETHERNET", "USB_C_XHCI_DBC", "MPTCP_AGGREGATE"]
+        },
+        "l2_adjacent": { "type": "boolean" },
+        "mtu_match": { "type": "boolean" },
+        "effective_mtu_bytes": { "type": "integer", "minimum": 576, "maximum": 65535 },
+        "rocev2_gid_compatible": { "type": ["boolean", "null"] },
+        "memlock_ready": { "type": "boolean" },
+        "reachability_status": {
+          "type": "string",
+          "enum": [
+            "REACHABLE_OPTIMAL",
+            "REACHABLE_TCP_ONLY",
+            "DEGRADED_MTU_MISMATCH",
+            "BLOCKED_MEMLOCK",
+            "BLOCKED_GID_MISMATCH",
+            "UNREACHABLE"
+          ]
+        },
+        "payload_ladder": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PayloadLadderSample" }
+        },
+        "probe_envelope": { "$ref": "#/$defs/ProbeEnvelope" }
+      }
+    },
+    "ClusterManifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "manifest_type",
+        "opsec_profile",
+        "provenance",
+        "cluster_id",
+        "captured_at_utc",
+        "nodes",
+        "inter_node_links",
+        "cluster_topology_fp"
+      ],
+      "properties": {
+        "schema_version": { "const": "atlas.v1" },
+        "manifest_type": { "const": "cluster" },
+        "opsec_profile": { "$ref": "#/$defs/OpsecProfile" },
+        "provenance": { "$ref": "#/$defs/DataProvenance" },
+        "cluster_id": { "$ref": "#/$defs/Identifier" },
+        "captured_at_utc": { "$ref": "#/$defs/IsoUtcTimestamp" },
+        "nodes": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/NodeManifest" }
+        },
+        "inter_node_links": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/InterNodeLink" }
+        },
+        "cluster_topology_fp": { "$ref": "#/$defs/Sha256Hex" },
+        "notes": { "type": "string", "maxLength": 1024 }
+      }
+    }
+  }
+}

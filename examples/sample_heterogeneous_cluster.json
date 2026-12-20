@@ -1,0 +1,1713 @@
+{
+  "schema_version": "atlas.v1",
+  "manifest_type": "cluster",
+  "opsec_profile": "PUBLIC_SANITIZED",
+  "provenance": "SYNTHETIC_ILLUSTRATIVE_EXAMPLE",
+  "cluster_id": "cluster-heterogeneous-ref-01",
+  "captured_at_utc": "2026-12-20T20:40:00Z",
+  "notes": "Anonymized 3-node reference topology illustrating real hardware-detection traps using generic SKUs. All empirical bandwidth/latency/TFLOP numbers are synthetic illustrative figures (not measured receipts).",
+  "nodes": [
+    {
+      "schema_version": "atlas.v1",
+      "manifest_type": "node",
+      "opsec_profile": "PUBLIC_SANITIZED",
+      "provenance": "SYNTHETIC_ILLUSTRATIVE_EXAMPLE",
+      "probe_tier": "ACTIVE_ROOFLINE",
+      "captured_at_utc": "2026-12-20T20:40:00Z",
+      "node_id": "node-edge-01",
+      "platform_sku": "Compact Hybrid Workstation (Arrow Lake-S class, Bare Metal)",
+      "os": {
+        "family": "LINUX",
+        "distro": "Ubuntu 26.04 LTS",
+        "kernel_version": "7.0.0-generic",
+        "bios_or_uefi_version": "UEFI-REF-2026.10",
+        "glibc_version": "2.43"
+      },
+      "cpu": {
+        "sku_model": "Intel Core Ultra 5 235T (6P+8E, non-SMT)",
+        "vendor": "INTEL",
+        "architecture": "x86_64",
+        "cpuid_signature": "0x000c0662",
+        "sockets": 1,
+        "is_hybrid": true,
+        "total_logical_processors": 14,
+        "core_id_reconciliation": {
+          "canonical_physical_cores": 14,
+          "unique_package_core_pairs": 14,
+          "legacy_max_core_id_plus_one": 29,
+          "discrepancy_detected": true,
+          "discrepancy_cause": "SPARSE_CORE_IDS"
+        },
+        "core_groups": [
+          {
+            "group_id": "cg-pcores",
+            "core_class": "P_CORE",
+            "microarchitecture": "Lion Cove",
+            "physical_cores": 6,
+            "logical_processors": 6,
+            "smt_width": 1,
+            "cpuid_0x1a_core_type": "0x40000003",
+            "caches": [
+              {
+                "level": 1,
+                "cache_type": "DATA",
+                "size_kib": 48,
+                "shared_by_physical_cores": 1,
+                "shared_by_logical_processors": 1,
+                "line_size_bytes": 64,
+                "cpuid_0x4_max_ids_sharing": 2,
+                "cpuid_0x1f_domain_lp": 1,
+                "sysfs_shared_cpu_count": 1,
+                "reconciliation_source": "SYSFS_GROUND_TRUTH",
+                "legacy_xbyak_bug_detected": true,
+                "legacy_xbyak_per_core_kib": 24
+              },
+              {
+                "level": 1,
+                "cache_type": "INSTRUCTION",
+                "size_kib": 64,
+                "shared_by_physical_cores": 1,
+                "shared_by_logical_processors": 1,
+                "line_size_bytes": 64,
+                "cpuid_0x4_max_ids_sharing": 2,
+                "cpuid_0x1f_domain_lp": 1,
+                "sysfs_shared_cpu_count": 1,
+                "reconciliation_source": "SYSFS_GROUND_TRUTH",
+                "legacy_xbyak_bug_detected": true,
+                "legacy_xbyak_per_core_kib": 32
+              },
+              {
+                "level": 2,
+                "cache_type": "UNIFIED",
+                "size_kib": 3072,
+                "shared_by_physical_cores": 1,
+                "shared_by_logical_processors": 1,
+                "line_size_bytes": 64,
+                "cpuid_0x4_max_ids_sharing": 8,
+                "cpuid_0x1f_domain_lp": 1,
+                "sysfs_shared_cpu_count": 1,
+                "reconciliation_source": "SYSFS_GROUND_TRUTH",
+                "legacy_xbyak_bug_detected": true,
+                "legacy_xbyak_per_core_kib": 384
+              },
+              {
+                "level": 3,
+                "cache_type": "UNIFIED",
+                "size_kib": 24576,
+                "shared_by_physical_cores": 14,
+                "shared_by_logical_processors": 14,
+                "line_size_bytes": 64,
+                "cpuid_0x4_max_ids_sharing": 128,
+                "cpuid_0x1f_domain_lp": 14,
+                "sysfs_shared_cpu_count": 14,
+                "reconciliation_source": "SYSFS_GROUND_TRUTH",
+                "legacy_xbyak_bug_detected": false,
+                "legacy_xbyak_per_core_kib": 1755.43
+              }
+            ],
+            "isa_extensions": [
+              "sse4_2",
+              "avx2",
+              "fma",
+              "avx_vnni",
+              "sha_ni",
+              "vaes"
+            ]
+          },
+          {
+            "group_id": "cg-ecores",
+            "core_class": "E_CORE",
+            "microarchitecture": "Skymont",
+            "physical_cores": 8,
+            "logical_processors": 8,
+            "smt_width": 1,
+            "cpuid_0x1a_core_type": "0x20000003",
+            "caches": [
+              {
+                "level": 1,
+                "cache_type": "DATA",
+                "size_kib": 32,
+                "shared_by_physical_cores": 1,
+                "shared_by_logical_processors": 1,
+                "line_size_bytes": 64,
+                "cpuid_0x4_max_ids_sharing": 1,
+                "cpuid_0x1f_domain_lp": 1,
+                "sysfs_shared_cpu_count": 1,
+                "reconciliation_source": "SYSFS_GROUND_TRUTH",
+                "legacy_xbyak_bug_detected": false,
+                "legacy_xbyak_per_core_kib": 32
+              },
+              {
+                "level": 2,
+                "cache_type": "UNIFIED",
+                "size_kib": 4096,
+                "shared_by_physical_cores": 4,
+                "shared_by_logical_processors": 4,
+                "line_size_bytes": 64,
+                "cpuid_0x4_max_ids_sharing": 8,
+                "cpuid_0x1f_domain_lp": 4,
+                "sysfs_shared_cpu_count": 4,
+                "reconciliation_source": "SYSFS_GROUND_TRUTH",
+                "legacy_xbyak_bug_detected": true,
+                "legacy_xbyak_per_core_kib": 512
+              },
+              {
+                "level": 3,
+                "cache_type": "UNIFIED",
+                "size_kib": 24576,
+                "shared_by_physical_cores": 14,
+                "shared_by_logical_processors": 14,
+                "line_size_bytes": 64,
+                "cpuid_0x4_max_ids_sharing": 128,
+                "cpuid_0x1f_domain_lp": 14,
+                "sysfs_shared_cpu_count": 14,
+                "reconciliation_source": "SYSFS_GROUND_TRUTH",
+                "legacy_xbyak_bug_detected": false,
+                "legacy_xbyak_per_core_kib": 1755.43
+              }
+            ],
+            "isa_extensions": [
+              "sse4_2",
+              "avx2",
+              "fma",
+              "avx_vnni",
+              "sha_ni",
+              "vaes"
+            ]
+          }
+        ],
+        "numa_nodes": [
+          {
+            "numa_node_id": 0,
+            "is_virtual": false,
+            "memory_gib": 64,
+            "hugepages_2mib_total": 0,
+            "logical_processor_count": 14,
+            "attached_core_groups": [
+              "cg-pcores",
+              "cg-ecores"
+            ]
+          }
+        ],
+        "numa_distance_matrix": [
+          [
+            10
+          ]
+        ],
+        "virtualization": {
+          "hypervisor_detected": false,
+          "hypervisor_vendor": null,
+          "vnuma_alignment": "BARE_METAL",
+          "cpu_feature_mask_status": "NATIVE",
+          "evc_baseline": null,
+          "cpuid_advertised_features": [
+            "sse4_2",
+            "avx2",
+            "fma",
+            "avx_vnni",
+            "sha_ni",
+            "vaes"
+          ],
+          "os_enabled_features": [
+            "sse4_2",
+            "avx2",
+            "fma",
+            "avx_vnni",
+            "sha_ni",
+            "vaes"
+          ],
+          "masked_features": [],
+          "vpmu_probe": {
+            "status": "FOUND",
+            "cpuid_0xa_version": 5,
+            "general_counters": 8,
+            "perf_event_paranoid": 2,
+            "positive_control": {
+              "probe_name": "cpuid_leaf_0x0_max",
+              "control_metric": "max_basic_leaf_ge_0xa",
+              "observed_value": true,
+              "passed": true,
+              "note": "Basic CPUID leaf count exceeds 0x0A and pinned self-count cycles returned >0."
+            }
+          }
+        },
+        "probe_envelope": {
+          "status": "FOUND",
+          "count": 14,
+          "error_reason": null,
+          "poison_sentinel_checked": true,
+          "positive_control": {
+            "probe_name": "sysfs_cpu_online_list",
+            "control_metric": "online_cpus_enumerated",
+            "observed_value": 14,
+            "passed": true,
+            "note": "Sysfs online CPU count matches CPUID 0x1F module-level logical processor count."
+          }
+        }
+      },
+      "pcie_devices": [
+        {
+          "device_ref": "pci-igpu-0",
+          "bdf": "0000:00:02.0",
+          "vendor_device": "8086:7d67",
+          "class_label": "INTEGRATED_GPU",
+          "driver": "i915",
+          "numa_node_id": 0,
+          "numa_node_sysfs_unknown": false,
+          "max_link": {
+            "generation": 4,
+            "width_lanes": 16
+          },
+          "current_link": {
+            "generation": 4,
+            "width_lanes": 16
+          },
+          "link_downgraded": false,
+          "iommu_group": 1,
+          "iommu_mode": "PASSTHROUGH",
+          "acs_blocks_p2p": false,
+          "sriov_capable": false,
+          "sriov_num_vfs": 0,
+          "sriov_max_vfs": 0
+        },
+        {
+          "device_ref": "pci-npu-0",
+          "bdf": "0000:00:0b.0",
+          "vendor_device": "8086:ad1d",
+          "class_label": "NPU",
+          "driver": "intel_vpu",
+          "numa_node_id": 0,
+          "numa_node_sysfs_unknown": false,
+          "max_link": {
+            "generation": 4,
+            "width_lanes": 4
+          },
+          "current_link": {
+            "generation": 4,
+            "width_lanes": 4
+          },
+          "link_downgraded": false,
+          "iommu_group": 2,
+          "iommu_mode": "PASSTHROUGH",
+          "acs_blocks_p2p": false,
+          "sriov_capable": false,
+          "sriov_num_vfs": 0,
+          "sriov_max_vfs": 0
+        },
+        {
+          "device_ref": "pci-xhci-0",
+          "bdf": "0000:00:0d.0",
+          "vendor_device": "8086:7ec0",
+          "class_label": "USB_HOST_CTRL",
+          "driver": "xhci_hcd",
+          "numa_node_id": 0,
+          "numa_node_sysfs_unknown": false,
+          "max_link": {
+            "generation": 4,
+            "width_lanes": 4
+          },
+          "current_link": {
+            "generation": 4,
+            "width_lanes": 4
+          },
+          "link_downgraded": false,
+          "iommu_group": 3,
+          "iommu_mode": "PASSTHROUGH",
+          "acs_blocks_p2p": null,
+          "sriov_capable": false,
+          "sriov_num_vfs": 0,
+          "sriov_max_vfs": 0
+        },
+        {
+          "device_ref": "pci-eth-0",
+          "bdf": "0000:02:00.0",
+          "vendor_device": "8086:125c",
+          "class_label": "ETH_NIC",
+          "driver": "igc",
+          "numa_node_id": 0,
+          "numa_node_sysfs_unknown": false,
+          "max_link": {
+            "generation": 3,
+            "width_lanes": 1
+          },
+          "current_link": {
+            "generation": 3,
+            "width_lanes": 1
+          },
+          "link_downgraded": false,
+          "iommu_group": 4,
+          "iommu_mode": "PASSTHROUGH",
+          "acs_blocks_p2p": null,
+          "sriov_capable": false,
+          "sriov_num_vfs": 0,
+          "sriov_max_vfs": 0
+        }
+      ],
+      "intra_node_p2p_links": [
+        {
+          "src_device_ref": "pci-igpu-0",
+          "dst_device_ref": "pci-npu-0",
+          "path_type": "UMA_SHARED",
+          "p2p_supported": true,
+          "bidirectional_gib_s": null
+        }
+      ],
+      "accelerators": [
+        {
+          "accel_id": "igpu-arl-0",
+          "kind": "integrated_gpu",
+          "sku_model": "Intel Graphics (Arrow Lake-S integrated GPU)",
+          "vendor": "INTEL",
+          "device_ref": "pci-igpu-0",
+          "vulkan": {
+            "loader_version": "1.4.341",
+            "instance_api_version_requested": "1.4.0",
+            "device_api_version": "1.4.354",
+            "driver_name": "Intel open-source Mesa driver (ANV)",
+            "driver_version": "26.2.4",
+            "pci_bus_info_ext_advertised": true,
+            "timeline_semaphore_ext_advertised": true,
+            "software_fallback_excluded": true,
+            "subgroup_size": 32,
+            "single_heap_wc_trap_detected": true,
+            "heaps": [
+              {
+                "heap_index": 0,
+                "size_gib": 48,
+                "device_local": true,
+                "multi_instance": false,
+                "classification": "UMA_SINGLE_HEAP"
+              }
+            ],
+            "memory_types": [
+              {
+                "type_index": 0,
+                "heap_index": 0,
+                "flags": [
+                  "DEVICE_LOCAL",
+                  "HOST_VISIBLE",
+                  "HOST_COHERENT"
+                ],
+                "caching_mode": "DEVICE_LOCAL_WC",
+                "host_readback_gib_s": 0.42,
+                "wc_readback_trap": true
+              },
+              {
+                "type_index": 1,
+                "heap_index": 0,
+                "flags": [
+                  "DEVICE_LOCAL",
+                  "HOST_VISIBLE",
+                  "HOST_COHERENT",
+                  "HOST_CACHED"
+                ],
+                "caching_mode": "HOST_CACHED_WB",
+                "host_readback_gib_s": 31.5,
+                "wc_readback_trap": false
+              }
+            ]
+          },
+          "level_zero": {
+            "probe_status": "FOUND",
+            "loader_version": "1.28.2",
+            "backend_driver_version": "26.05.37020",
+            "device_arch": "v12.70.4",
+            "subgroup_sizes": [
+              8,
+              16,
+              32
+            ],
+            "eu_or_xe_core_count": 4,
+            "default_fp16_quant_nan_observed": true
+          },
+          "uma_budget": {
+            "total_system_ram_gib": 64,
+            "vulkan_reported_budget_gib": 48,
+            "kernel_safe_budget_gib": 40,
+            "cgroup_memory_limit_gib": null
+          },
+          "probe_envelope": {
+            "status": "FOUND",
+            "count": 1,
+            "error_reason": null,
+            "poison_sentinel_checked": true,
+            "positive_control": {
+              "probe_name": "vulkan_llvmpipe_pci_ext_exclusion",
+              "control_metric": "software_device_without_pci_ext_excluded",
+              "observed_value": true,
+              "passed": true,
+              "note": "Companion llvmpipe device lacked VK_EXT_pci_bus_info and was kept off 0000:00:00.0; iGPU returned 0000:00:02.0 under poisoned 0xAA struct."
+            }
+          }
+        },
+        {
+          "accel_id": "npu-arl-0",
+          "kind": "npu",
+          "sku_model": "Intel AI Boost NPU 3720",
+          "vendor": "INTEL",
+          "device_ref": "pci-npu-0",
+          "kernel_driver": "intel_vpu",
+          "kernel_driver_version": "1.0.0",
+          "firmware_version": "1.39.1",
+          "compiler_version": "524293",
+          "compiler_type": "DRIVER",
+          "loader_path_status": "WHEEL_VS_SYSTEM_PATH_MISMATCH",
+          "accel_node_present": true,
+          "busy_time_delta_us": 148200,
+          "lowering_invariants": {
+            "max_verified_static_batch": 1,
+            "supports_fake_quantize": false,
+            "verified_quant_modes": [
+              "FP32",
+              "FP16",
+              "INT8_WEIGHTS_ONLY_U8_GS_NEG1_ZERO_FQ"
+            ],
+            "odd_batch_corruption_observed": true,
+            "reference_cosine_min_verified": 0.999996
+          },
+          "probe_envelope": {
+            "status": "FOUND",
+            "count": 1,
+            "error_reason": null,
+            "poison_sentinel_checked": true,
+            "positive_control": {
+              "probe_name": "npu_busy_time_and_cpu_fp32_cosine",
+              "control_metric": "busy_time_delta_us_gt_zero",
+              "observed_value": 148200,
+              "passed": true,
+              "note": "NPU hardware busy counter incremented while static batch=1 output matched CPU FP32 reference (cos_min=0.999996)."
+            }
+          }
+        }
+      ],
+      "network_interfaces": [
+        {
+          "nic_id": "nic-usbc-0",
+          "device_ref": "pci-xhci-0",
+          "transport_class": "USB_C_XHCI_DBC",
+          "l2_segment": "seg-usbc-p2p-1",
+          "link_speed_gbps": 10,
+          "mtu_bytes": 16384,
+          "xdp_native_supported": true,
+          "mptcp_eligible": true,
+          "rlimit_memlock": {
+            "soft_mib": 64,
+            "hard_mib": 64,
+            "unlimited": false,
+            "ibv_reg_mr_probe_ok": null
+          },
+          "rdma": null,
+          "usbc_dbc": {
+            "kernel_module": "xhci_dbc",
+            "superframe_protocol_version": "v5",
+            "crc32c_hw_sse42": true,
+            "tso_enabled": true,
+            "xdp_devmap_hash": true,
+            "bfd_liveness_capable": true
+          },
+          "probe_envelope": {
+            "status": "FOUND",
+            "count": 1,
+            "error_reason": null,
+            "poison_sentinel_checked": false,
+            "positive_control": {
+              "probe_name": "sysfs_netdev_enumeration",
+              "control_metric": "netdevs_seen",
+              "observed_value": 3,
+              "passed": true,
+              "note": "Loopback plus Ethernet and USB-C DbC interfaces enumerated via netlink."
+            }
+          }
+        },
+        {
+          "nic_id": "nic-eth-0",
+          "device_ref": "pci-eth-0",
+          "transport_class": "ETHERNET",
+          "l2_segment": "seg-eth-mgmt-a",
+          "link_speed_gbps": 2.5,
+          "mtu_bytes": 1500,
+          "xdp_native_supported": true,
+          "mptcp_eligible": true,
+          "rlimit_memlock": {
+            "soft_mib": 64,
+            "hard_mib": 64,
+            "unlimited": false,
+            "ibv_reg_mr_probe_ok": null
+          },
+          "rdma": null,
+          "usbc_dbc": null,
+          "probe_envelope": {
+            "status": "FOUND",
+            "count": 1,
+            "error_reason": null,
+            "poison_sentinel_checked": false,
+            "positive_control": {
+              "probe_name": "sysfs_netdev_enumeration",
+              "control_metric": "netdevs_seen",
+              "observed_value": 3,
+              "passed": true,
+              "note": "Ethernet link carrier up confirmed via netlink operstate."
+            }
+          }
+        }
+      ],
+      "driver_errata": [
+        {
+          "erratum_id": "err-xbyak-cpuid4-stride",
+          "component": "CPU_CPUID",
+          "status": "ACTIVE",
+          "severity": "HIGH",
+          "upstream_ref": "herumi/xbyak Cpu::setCacheHierarchy",
+          "summary": "Legacy CPUID 0x4 EAX[25:14]+1 APIC-ID stride divided by SMT count under-reports P-core L1d (24 vs 48 KiB), P-core L2 (384 vs 3072 KiB), and E-core L2 (512 vs 1024 KiB per core).",
+          "trigger_condition": "Hybrid non-SMT topology with sparse APIC IDs using unpatched Xbyak::util::Cpu.",
+          "mitigation": "Atlas reconciles against CPUID 0x1F logical_procs and Linux sysfs shared_cpu_list."
+        },
+        {
+          "erratum_id": "err-vk-single-heap-wc",
+          "component": "VULKAN",
+          "status": "MITIGATED",
+          "severity": "HIGH",
+          "upstream_ref": "ggml-org/llama.cpp#31538",
+          "summary": "Single unified UMA heap exposes DEVICE_LOCAL write-combining memory type ahead of HOST_CACHED write-back type, crippling host CPU readback bandwidth.",
+          "trigger_condition": "Allocator selects first DEVICE_LOCAL memory type without checking HOST_CACHED or measuring host readback.",
+          "mitigation": "Require HOST_CACHED selection for host-read buffers and stamp wc_readback_trap=true on type 0."
+        },
+        {
+          "erratum_id": "err-ze-fp16-quant-nan",
+          "component": "LEVEL_ZERO",
+          "status": "ACTIVE",
+          "severity": "HIGH",
+          "upstream_ref": "intel-igpu-fp16-hint-nan",
+          "summary": "Default/f16 inference precision hint outputs NaN tensors on quantized transformer graphs under OpenVINO Level Zero GPU backend.",
+          "trigger_condition": "Quantized QDQ graph executed on Linux Intel iGPU with INFERENCE_PRECISION_HINT=f16 or default.",
+          "mitigation": "Boylenet Grid pins INFERENCE_PRECISION_HINT=f32 on affected driver revision."
+        },
+        {
+          "erratum_id": "err-npu-odd-batch-and-fq",
+          "component": "NPU_COMPILER",
+          "status": "ACTIVE",
+          "severity": "CRITICAL",
+          "upstream_ref": "openvinotoolkit/openvino#40411",
+          "summary": "Native batch>1 triggers odd(b) silent row-duplication corruption and QDQ FakeQuantize graphs produce low-cosine outputs without raising runtime errors.",
+          "trigger_condition": "Batch size > 1 or presence of FakeQuantize ops on NPU compiler 524293.",
+          "mitigation": "Enforce static batch=1 and weights-only INT8 (0 FakeQuantize) with mandatory CPU FP32 cosine check."
+        }
+      ],
+      "empirical_roofline": {
+        "calibration_stamp": {
+          "calibrated_at_utc": "2026-12-20T20:35:00Z",
+          "ttl_hours": 168,
+          "software_fp_at_calibration": "0acdd2e082608af7c785d55ed84f8ba745c7caa0d21b56683828f292cc2b6f72",
+          "firmware_fp_at_calibration": "22e8be71177db09b343aae3d7f0f31ccc5c78ae460912bbca3807cdcb9ffa5e5",
+          "validity": "VALID",
+          "prewarm_seconds": 3,
+          "thermal_throttle_free": true
+        },
+        "power_measurement": {
+          "domain": "rapl_pkg",
+          "includes_wall_overhead": false,
+          "avg_watts": 31.4,
+          "peak_watts": 54.0
+        },
+        "cpu_stream_triad": [
+          {
+            "scope": "P_CORE_ONLY",
+            "target_numa_node": 0,
+            "threads": 6,
+            "triad_gib_s": 58.2,
+            "array_size_mib": 256
+          },
+          {
+            "scope": "E_CORE_ONLY",
+            "target_numa_node": 0,
+            "threads": 8,
+            "triad_gib_s": 44.7,
+            "array_size_mib": 256
+          },
+          {
+            "scope": "ALL_CORES",
+            "target_numa_node": 0,
+            "threads": 14,
+            "triad_gib_s": 63.5,
+            "array_size_mib": 256
+          }
+        ],
+        "gemm_roofline": [
+          {
+            "target_id": "cg-pcores",
+            "precision": "FP32",
+            "batch_size": 64,
+            "measured_tflops": 0.83,
+            "effective_bw_gib_s": 58.2,
+            "ridge_point_flop_per_byte": 13.28,
+            "validity": "VALID"
+          },
+          {
+            "target_id": "igpu-arl-0",
+            "precision": "FP16",
+            "batch_size": 1,
+            "measured_tflops": 4.2,
+            "effective_bw_gib_s": 61.0,
+            "ridge_point_flop_per_byte": 64.13,
+            "validity": "VALID"
+          },
+          {
+            "target_id": "npu-arl-0",
+            "precision": "INT8_TOPS",
+            "batch_size": 1,
+            "measured_tflops": 9.5,
+            "effective_bw_gib_s": 52.0,
+            "ridge_point_flop_per_byte": 170.18,
+            "validity": "VALID"
+          }
+        ],
+        "pcie_bandwidth": [
+          {
+            "device_ref": "pci-igpu-0",
+            "memory_type": "UMA_ZERO_COPY",
+            "h2d_gib_s": 31.5,
+            "d2h_gib_s": 31.5,
+            "transfer_mib": 256
+          }
+        ]
+      },
+      "fingerprints": {
+        "hardware_fp": "eb81d16bfd11802340a5bda04d0b49e986270755fbed1c1ddebbf09adf69e7fe",
+        "firmware_fp": "22e8be71177db09b343aae3d7f0f31ccc5c78ae460912bbca3807cdcb9ffa5e5",
+        "software_fp": "0acdd2e082608af7c785d55ed84f8ba745c7caa0d21b56683828f292cc2b6f72",
+        "topology_fp": "abd557cfa0b3a257003b91a3e637ce6b7ea6867ca5fa960286450949bccc1569",
+        "roofline_fp": "c838e4e2f86699c92a9a8ef50005e0ecae47cee1e192f4bb8c05d43c3988d632"
+      }
+    },
+    {
+      "schema_version": "atlas.v1",
+      "manifest_type": "node",
+      "opsec_profile": "PUBLIC_SANITIZED",
+      "provenance": "SYNTHETIC_ILLUSTRATIVE_EXAMPLE",
+      "probe_tier": "ACTIVE_ROOFLINE",
+      "captured_at_utc": "2026-12-20T20:40:00Z",
+      "node_id": "node-gpu-01",
+      "platform_sku": "Dual-Socket GPU Server Node (Turing sm_75, Bare Metal)",
+      "os": {
+        "family": "LINUX",
+        "distro": "Ubuntu 26.04 LTS",
+        "kernel_version": "7.0.0-generic",
+        "bios_or_uefi_version": "UEFI-SRV-REF-3.4",
+        "glibc_version": "2.43"
+      },
+      "cpu": {
+        "sku_model": "Dual Generic Server Xeon-Class CPU (2x12C, non-SMT)",
+        "vendor": "INTEL",
+        "architecture": "x86_64",
+        "cpuid_signature": "0x000406f1",
+        "sockets": 2,
+        "is_hybrid": false,
+        "total_logical_processors": 24,
+        "core_id_reconciliation": {
+          "canonical_physical_cores": 24,
+          "unique_package_core_pairs": 24,
+          "legacy_max_core_id_plus_one": 12,
+          "discrepancy_detected": true,
+          "discrepancy_cause": "CROSS_SOCKET_CORE_ID_REUSE"
+        },
+        "core_groups": [
+          {
+            "group_id": "cg-server-xeon",
+            "core_class": "HOMOGENEOUS",
+            "microarchitecture": "Broadwell-EP class",
+            "physical_cores": 24,
+            "logical_processors": 24,
+            "smt_width": 1,
+            "cpuid_0x1a_core_type": null,
+            "caches": [
+              {
+                "level": 1,
+                "cache_type": "DATA",
+                "size_kib": 32,
+                "shared_by_physical_cores": 1,
+                "shared_by_logical_processors": 1,
+                "line_size_bytes": 64,
+                "cpuid_0x4_max_ids_sharing": 2,
+                "cpuid_0x1f_domain_lp": null,
+                "sysfs_shared_cpu_count": 1,
+                "reconciliation_source": "SYSFS_GROUND_TRUTH",
+                "legacy_xbyak_bug_detected": false,
+                "legacy_xbyak_per_core_kib": 32
+              },
+              {
+                "level": 2,
+                "cache_type": "UNIFIED",
+                "size_kib": 256,
+                "shared_by_physical_cores": 1,
+                "shared_by_logical_processors": 1,
+                "line_size_bytes": 64,
+                "cpuid_0x4_max_ids_sharing": 2,
+                "cpuid_0x1f_domain_lp": null,
+                "sysfs_shared_cpu_count": 1,
+                "reconciliation_source": "SYSFS_GROUND_TRUTH",
+                "legacy_xbyak_bug_detected": false,
+                "legacy_xbyak_per_core_kib": 256
+              },
+              {
+                "level": 3,
+                "cache_type": "UNIFIED",
+                "size_kib": 30720,
+                "shared_by_physical_cores": 12,
+                "shared_by_logical_processors": 12,
+                "line_size_bytes": 64,
+                "cpuid_0x4_max_ids_sharing": 32,
+                "cpuid_0x1f_domain_lp": null,
+                "sysfs_shared_cpu_count": 12,
+                "reconciliation_source": "SYSFS_GROUND_TRUTH",
+                "legacy_xbyak_bug_detected": false,
+                "legacy_xbyak_per_core_kib": 2560
+              }
+            ],
+            "isa_extensions": [
+              "sse4_2",
+              "avx2",
+              "fma",
+              "f16c"
+            ]
+          }
+        ],
+        "numa_nodes": [
+          {
+            "numa_node_id": 0,
+            "is_virtual": false,
+            "memory_gib": 128,
+            "hugepages_2mib_total": 1024,
+            "logical_processor_count": 12,
+            "attached_core_groups": [
+              "cg-server-xeon"
+            ]
+          },
+          {
+            "numa_node_id": 1,
+            "is_virtual": false,
+            "memory_gib": 128,
+            "hugepages_2mib_total": 1024,
+            "logical_processor_count": 12,
+            "attached_core_groups": [
+              "cg-server-xeon"
+            ]
+          }
+        ],
+        "numa_distance_matrix": [
+          [
+            10,
+            21
+          ],
+          [
+            21,
+            10
+          ]
+        ],
+        "virtualization": {
+          "hypervisor_detected": false,
+          "hypervisor_vendor": null,
+          "vnuma_alignment": "BARE_METAL",
+          "cpu_feature_mask_status": "NATIVE",
+          "evc_baseline": null,
+          "cpuid_advertised_features": [
+            "sse4_2",
+            "avx2",
+            "fma",
+            "f16c"
+          ],
+          "os_enabled_features": [
+            "sse4_2",
+            "avx2",
+            "fma",
+            "f16c"
+          ],
+          "masked_features": [],
+          "vpmu_probe": {
+            "status": "FOUND",
+            "cpuid_0xa_version": 3,
+            "general_counters": 8,
+            "perf_event_paranoid": 1,
+            "positive_control": {
+              "probe_name": "perf_event_open_cycles",
+              "control_metric": "cycles_gt_zero",
+              "observed_value": true,
+              "passed": true,
+              "note": "Hardware PMU counters readable across both NUMA nodes."
+            }
+          }
+        },
+        "probe_envelope": {
+          "status": "FOUND",
+          "count": 24,
+          "error_reason": null,
+          "poison_sentinel_checked": true,
+          "positive_control": {
+            "probe_name": "sysfs_package_core_pair_count",
+            "control_metric": "unique_pairs_eq_online_non_smt",
+            "observed_value": 24,
+            "passed": true,
+            "note": "Unique (physical_package_id, core_id) count is 24 vs legacy max(core_id)+1=12."
+          }
+        }
+      },
+      "pcie_devices": [
+        {
+          "device_ref": "pci-dgpu-t4-0",
+          "bdf": "0000:18:00.0",
+          "vendor_device": "10de:1eb8",
+          "class_label": "DISCRETE_GPU",
+          "driver": "nvidia",
+          "numa_node_id": 0,
+          "numa_node_sysfs_unknown": false,
+          "max_link": {
+            "generation": 3,
+            "width_lanes": 16
+          },
+          "current_link": {
+            "generation": 3,
+            "width_lanes": 16
+          },
+          "link_downgraded": false,
+          "iommu_group": 12,
+          "iommu_mode": "PASSTHROUGH",
+          "acs_blocks_p2p": false,
+          "sriov_capable": false,
+          "sriov_num_vfs": 0,
+          "sriov_max_vfs": 0
+        },
+        {
+          "device_ref": "pci-dgpu-t4-1",
+          "bdf": "0000:3b:00.0",
+          "vendor_device": "10de:1eb8",
+          "class_label": "DISCRETE_GPU",
+          "driver": "nvidia",
+          "numa_node_id": 0,
+          "numa_node_sysfs_unknown": false,
+          "max_link": {
+            "generation": 3,
+            "width_lanes": 16
+          },
+          "current_link": {
+            "generation": 3,
+            "width_lanes": 8
+          },
+          "link_downgraded": true,
+          "iommu_group": 14,
+          "iommu_mode": "PASSTHROUGH",
+          "acs_blocks_p2p": false,
+          "sriov_capable": false,
+          "sriov_num_vfs": 0,
+          "sriov_max_vfs": 0
+        },
+        {
+          "device_ref": "pci-dgpu-2080ti-0",
+          "bdf": "0000:af:00.0",
+          "vendor_device": "10de:1e07",
+          "class_label": "DISCRETE_GPU",
+          "driver": "nvidia",
+          "numa_node_id": 1,
+          "numa_node_sysfs_unknown": false,
+          "max_link": {
+            "generation": 3,
+            "width_lanes": 16
+          },
+          "current_link": {
+            "generation": 3,
+            "width_lanes": 16
+          },
+          "link_downgraded": false,
+          "iommu_group": 31,
+          "iommu_mode": "PASSTHROUGH",
+          "acs_blocks_p2p": true,
+          "sriov_capable": false,
+          "sriov_num_vfs": 0,
+          "sriov_max_vfs": 0
+        },
+        {
+          "device_ref": "pci-rdma-0",
+          "bdf": "0000:19:00.0",
+          "vendor_device": "15b3:1017",
+          "class_label": "RDMA_NIC",
+          "driver": "mlx5_core",
+          "numa_node_id": 0,
+          "numa_node_sysfs_unknown": false,
+          "max_link": {
+            "generation": 3,
+            "width_lanes": 8
+          },
+          "current_link": {
+            "generation": 3,
+            "width_lanes": 8
+          },
+          "link_downgraded": false,
+          "iommu_group": 16,
+          "iommu_mode": "PASSTHROUGH",
+          "acs_blocks_p2p": false,
+          "sriov_capable": true,
+          "sriov_num_vfs": 0,
+          "sriov_max_vfs": 8
+        }
+      ],
+      "intra_node_p2p_links": [
+        {
+          "src_device_ref": "pci-dgpu-t4-0",
+          "dst_device_ref": "pci-dgpu-t4-1",
+          "path_type": "PCIE_HOST_BRIDGE_PHB",
+          "p2p_supported": true,
+          "bidirectional_gib_s": 11.4
+        },
+        {
+          "src_device_ref": "pci-dgpu-t4-0",
+          "dst_device_ref": "pci-dgpu-2080ti-0",
+          "path_type": "CROSS_SOCKET_UPI_QPI",
+          "p2p_supported": false,
+          "bidirectional_gib_s": null
+        }
+      ],
+      "accelerators": [
+        {
+          "accel_id": "dgpu-t4-0",
+          "kind": "discrete_gpu",
+          "sku_model": "NVIDIA Tesla T4 (Passive 70W, Turing sm_75)",
+          "vendor": "NVIDIA",
+          "device_ref": "pci-dgpu-t4-0",
+          "vram_total_mib": 15360,
+          "vram_usable_gib": 14.5,
+          "cuda_compute_capability": "7.5",
+          "sm_count": 40,
+          "shared_mem_default_kib": 48,
+          "shared_mem_optin_kib": 64,
+          "tensor_core_precision": {
+            "fp32_cuda": true,
+            "fp16_tc": true,
+            "bf16_tc": false,
+            "tf32_tc": false,
+            "fp8_tc": false,
+            "int8_tc": true,
+            "int4_tc": true
+          },
+          "ecc_enabled": true,
+          "resizable_bar_enabled": false,
+          "driver_version": "570.124",
+          "nvml_thermal": {
+            "cooling_class": "PASSIVE_SERVER",
+            "idle_pstate": "P8",
+            "current_pstate": "P0",
+            "temp_c": 68,
+            "slowdown_temp_c": 82,
+            "shutdown_temp_c": 90,
+            "power_cap_w": 70,
+            "default_tdp_w": 70,
+            "throttle_reasons": [
+              "NONE"
+            ],
+            "throttle_gate_status": "CLEAN_STEADY_STATE"
+          },
+          "probe_envelope": {
+            "status": "FOUND",
+            "count": 1,
+            "error_reason": null,
+            "poison_sentinel_checked": true,
+            "positive_control": {
+              "probe_name": "cuda_smem_optin_attr_check",
+              "control_metric": "max_dynamic_smem_kib_eq_64",
+              "observed_value": 64,
+              "passed": true,
+              "note": "Confirmed 48 KiB default vs 64 KiB opt-in limit on sm_75 after cudaFuncSetAttribute."
+            }
+          }
+        },
+        {
+          "accel_id": "dgpu-t4-1",
+          "kind": "discrete_gpu",
+          "sku_model": "NVIDIA Tesla T4 (Passive 70W, Turing sm_75)",
+          "vendor": "NVIDIA",
+          "device_ref": "pci-dgpu-t4-1",
+          "vram_total_mib": 15360,
+          "vram_usable_gib": 14.5,
+          "cuda_compute_capability": "7.5",
+          "sm_count": 40,
+          "shared_mem_default_kib": 48,
+          "shared_mem_optin_kib": 64,
+          "tensor_core_precision": {
+            "fp32_cuda": true,
+            "fp16_tc": true,
+            "bf16_tc": false,
+            "tf32_tc": false,
+            "fp8_tc": false,
+            "int8_tc": true,
+            "int4_tc": true
+          },
+          "ecc_enabled": true,
+          "resizable_bar_enabled": false,
+          "driver_version": "570.124",
+          "nvml_thermal": {
+            "cooling_class": "PASSIVE_SERVER",
+            "idle_pstate": "P8",
+            "current_pstate": "P8",
+            "temp_c": 83,
+            "slowdown_temp_c": 82,
+            "shutdown_temp_c": 90,
+            "power_cap_w": 70,
+            "default_tdp_w": 70,
+            "throttle_reasons": [
+              "HW_THERMAL_SLOWDOWN",
+              "GPU_IDLE"
+            ],
+            "throttle_gate_status": "REJECTED_THERMAL_THROTTLE"
+          },
+          "probe_envelope": {
+            "status": "FOUND",
+            "count": 1,
+            "error_reason": null,
+            "poison_sentinel_checked": true,
+            "positive_control": {
+              "probe_name": "nvml_throttle_reason_read",
+              "control_metric": "nvml_device_count_ge_1",
+              "observed_value": 3,
+              "passed": true,
+              "note": "NVML enumerated all 3 discrete GPUs and flagged thermal slowdown + x8 link downgrade on slot 1."
+            }
+          }
+        },
+        {
+          "accel_id": "dgpu-2080ti-0",
+          "kind": "discrete_gpu",
+          "sku_model": "NVIDIA GeForce RTX 2080 Ti (Active 260W, Turing sm_75)",
+          "vendor": "NVIDIA",
+          "device_ref": "pci-dgpu-2080ti-0",
+          "vram_total_mib": 11264,
+          "vram_usable_gib": 10.6,
+          "cuda_compute_capability": "7.5",
+          "sm_count": 68,
+          "shared_mem_default_kib": 48,
+          "shared_mem_optin_kib": 64,
+          "tensor_core_precision": {
+            "fp32_cuda": true,
+            "fp16_tc": true,
+            "bf16_tc": false,
+            "tf32_tc": false,
+            "fp8_tc": false,
+            "int8_tc": true,
+            "int4_tc": true
+          },
+          "ecc_enabled": false,
+          "resizable_bar_enabled": false,
+          "driver_version": "570.124",
+          "nvml_thermal": {
+            "cooling_class": "ACTIVE_OPEN_AIR",
+            "idle_pstate": "P8",
+            "current_pstate": "P0",
+            "temp_c": 61,
+            "slowdown_temp_c": 84,
+            "shutdown_temp_c": 93,
+            "power_cap_w": 260,
+            "default_tdp_w": 250,
+            "throttle_reasons": [
+              "NONE"
+            ],
+            "throttle_gate_status": "CLEAN_STEADY_STATE"
+          },
+          "probe_envelope": {
+            "status": "FOUND",
+            "count": 1,
+            "error_reason": null,
+            "poison_sentinel_checked": true,
+            "positive_control": {
+              "probe_name": "cuda_device_query_active_cooled",
+              "control_metric": "sm_count_eq_68",
+              "observed_value": 68,
+              "passed": true,
+              "note": "Active-cooled Turing GPU remained below slowdown temp throughout sustained load."
+            }
+          }
+        }
+      ],
+      "network_interfaces": [
+        {
+          "nic_id": "nic-roce-25g-0",
+          "device_ref": "pci-rdma-0",
+          "transport_class": "ROCEV2_RDMA",
+          "l2_segment": "seg-roce-25g-a",
+          "link_speed_gbps": 25,
+          "mtu_bytes": 9000,
+          "xdp_native_supported": true,
+          "mptcp_eligible": false,
+          "rlimit_memlock": {
+            "soft_mib": null,
+            "hard_mib": null,
+            "unlimited": true,
+            "ibv_reg_mr_probe_ok": true
+          },
+          "rdma": {
+            "hca_class": "ConnectX-5 class (mlx5)",
+            "selected_gid_index": 3,
+            "gid_table": [
+              {
+                "gid_index": 0,
+                "roce_version": "IB_ROCE_V1",
+                "addr_family": "IPV6_LINK_LOCAL",
+                "usable_for_rocev2": false
+              },
+              {
+                "gid_index": 1,
+                "roce_version": "ROCE_V2",
+                "addr_family": "IPV6_LINK_LOCAL",
+                "usable_for_rocev2": true
+              },
+              {
+                "gid_index": 2,
+                "roce_version": "IB_ROCE_V1",
+                "addr_family": "IPV4_MAPPED",
+                "usable_for_rocev2": false
+              },
+              {
+                "gid_index": 3,
+                "roce_version": "ROCE_V2",
+                "addr_family": "IPV4_MAPPED",
+                "usable_for_rocev2": true
+              }
+            ],
+            "pfc_enabled": true,
+            "ecn_enabled": true,
+            "dscp_trust": true
+          },
+          "usbc_dbc": null,
+          "probe_envelope": {
+            "status": "FOUND",
+            "count": 1,
+            "error_reason": null,
+            "poison_sentinel_checked": true,
+            "positive_control": {
+              "probe_name": "ibv_reg_mr_64mib_pin",
+              "control_metric": "mr_registration_succeeded",
+              "observed_value": true,
+              "passed": true,
+              "note": "Pinned 64 MiB RDMA memory region registered cleanly under RLIMIT_MEMLOCK=unlimited."
+            }
+          }
+        }
+      ],
+      "driver_errata": [
+        {
+          "erratum_id": "err-t4-passive-thermal-p8",
+          "component": "NVML",
+          "status": "ACTIVE",
+          "severity": "HIGH",
+          "upstream_ref": null,
+          "summary": "Passive-cooled Tesla T4 slot 1 idles at P8 and crosses 82C slowdown cliff under sustained compute without directed chassis airflow.",
+          "trigger_condition": "Sustained FP16/INT8 GEMM in chassis slot with reduced static pressure.",
+          "mitigation": "Atlas stamps REJECTED_THERMAL_THROTTLE; Boylenet Grid drains heavy prefill away from dgpu-t4-1 until airflow/thermals clear."
+        },
+        {
+          "erratum_id": "err-sm75-optin-smem-64kib",
+          "component": "CUDA",
+          "status": "MITIGATED",
+          "severity": "MEDIUM",
+          "upstream_ref": null,
+          "summary": "Turing sm_75 defaults dynamic shared memory to 48 KiB unless kernel opts in up to 64 KiB via cudaFuncSetAttribute.",
+          "trigger_condition": "Triton/CUDA kernel requesting >48 KiB shared memory without explicit opt-in.",
+          "mitigation": "Expose shared_mem_optin_kib=64 so Grid/compilers cap tile sizing or invoke explicit opt-in."
+        }
+      ],
+      "empirical_roofline": {
+        "calibration_stamp": {
+          "calibrated_at_utc": "2026-12-20T20:32:00Z",
+          "ttl_hours": 168,
+          "software_fp_at_calibration": "08f1da1c5935944b7c08174bd7774193433e2266e62e8c3b635caf22149be7cb",
+          "firmware_fp_at_calibration": "8d365866c36ced3b1fd40b2c97b2b2e9aa29bc28a7adf5d40106b0acbf3fb56d",
+          "validity": "VALID",
+          "prewarm_seconds": 15,
+          "thermal_throttle_free": false
+        },
+        "power_measurement": {
+          "domain": "external_wall_meter",
+          "includes_wall_overhead": true,
+          "avg_watts": 318.0,
+          "peak_watts": 495.0
+        },
+        "cpu_stream_triad": [
+          {
+            "scope": "NUMA_LOCAL",
+            "target_numa_node": 0,
+            "threads": 12,
+            "triad_gib_s": 55.4,
+            "array_size_mib": 512
+          },
+          {
+            "scope": "NUMA_REMOTE",
+            "target_numa_node": 1,
+            "threads": 12,
+            "triad_gib_s": 24.8,
+            "array_size_mib": 512
+          },
+          {
+            "scope": "ALL_CORES",
+            "target_numa_node": 0,
+            "threads": 24,
+            "triad_gib_s": 98.6,
+            "array_size_mib": 512
+          }
+        ],
+        "gemm_roofline": [
+          {
+            "target_id": "dgpu-t4-0",
+            "precision": "FP16",
+            "batch_size": 16,
+            "measured_tflops": 54.0,
+            "effective_bw_gib_s": 258.0,
+            "ridge_point_flop_per_byte": 194.93,
+            "validity": "VALID"
+          },
+          {
+            "target_id": "dgpu-t4-1",
+            "precision": "FP16",
+            "batch_size": 16,
+            "measured_tflops": 27.5,
+            "effective_bw_gib_s": 241.0,
+            "ridge_point_flop_per_byte": 106.27,
+            "validity": "INVALID_THERMAL_THROTTLE"
+          },
+          {
+            "target_id": "dgpu-2080ti-0",
+            "precision": "FP16",
+            "batch_size": 16,
+            "measured_tflops": 89.2,
+            "effective_bw_gib_s": 512.0,
+            "ridge_point_flop_per_byte": 162.26,
+            "validity": "VALID"
+          }
+        ],
+        "pcie_bandwidth": [
+          {
+            "device_ref": "pci-dgpu-t4-0",
+            "memory_type": "PINNED",
+            "h2d_gib_s": 11.8,
+            "d2h_gib_s": 11.6,
+            "transfer_mib": 256
+          },
+          {
+            "device_ref": "pci-dgpu-t4-1",
+            "memory_type": "PINNED",
+            "h2d_gib_s": 5.9,
+            "d2h_gib_s": 5.8,
+            "transfer_mib": 256
+          },
+          {
+            "device_ref": "pci-dgpu-t4-0",
+            "memory_type": "PAGEABLE",
+            "h2d_gib_s": 6.4,
+            "d2h_gib_s": 5.7,
+            "transfer_mib": 256
+          }
+        ]
+      },
+      "fingerprints": {
+        "hardware_fp": "c73f7539ae604ecdbe3d15b6991ce8d60147f6273723c45c511bb17177a14606",
+        "firmware_fp": "8d365866c36ced3b1fd40b2c97b2b2e9aa29bc28a7adf5d40106b0acbf3fb56d",
+        "software_fp": "08f1da1c5935944b7c08174bd7774193433e2266e62e8c3b635caf22149be7cb",
+        "topology_fp": "ed545df421c4d7aafb1af92b3bdf0ea8e3b2fa4dee411881795d9413fe987f5d",
+        "roofline_fp": "605b294bf79176b98c600419ccaac82d9aa63bf8275cafaddfc4ad2356a9bd08"
+      }
+    },
+    {
+      "schema_version": "atlas.v1",
+      "manifest_type": "node",
+      "opsec_profile": "PUBLIC_SANITIZED",
+      "provenance": "SYNTHETIC_ILLUSTRATIVE_EXAMPLE",
+      "probe_tier": "LIGHT_SANITY",
+      "captured_at_utc": "2026-12-20T20:40:00Z",
+      "node_id": "node-virt-01",
+      "platform_sku": "Virtualized Compute Guest (Skylake-SP silicon, EVC-masked)",
+      "os": {
+        "family": "LINUX",
+        "distro": "Ubuntu 26.04 LTS",
+        "kernel_version": "7.0.0-generic",
+        "bios_or_uefi_version": "VBIOS-HYPERVISOR-7.0",
+        "glibc_version": "2.43"
+      },
+      "cpu": {
+        "sku_model": "Intel Xeon Platinum 8164 (guest 48 vCPU, 2 vNUMA)",
+        "vendor": "INTEL",
+        "architecture": "x86_64",
+        "cpuid_signature": "0x00050654",
+        "sockets": 2,
+        "is_hybrid": false,
+        "total_logical_processors": 48,
+        "core_id_reconciliation": {
+          "canonical_physical_cores": 48,
+          "unique_package_core_pairs": 48,
+          "legacy_max_core_id_plus_one": 24,
+          "discrepancy_detected": true,
+          "discrepancy_cause": "CROSS_SOCKET_CORE_ID_REUSE"
+        },
+        "core_groups": [
+          {
+            "group_id": "cg-vcpu-skx",
+            "core_class": "VCPU",
+            "microarchitecture": "Skylake-SP class (hypervisor-presented)",
+            "physical_cores": 48,
+            "logical_processors": 48,
+            "smt_width": 1,
+            "cpuid_0x1a_core_type": null,
+            "caches": [
+              {
+                "level": 1,
+                "cache_type": "DATA",
+                "size_kib": 32,
+                "shared_by_physical_cores": 1,
+                "shared_by_logical_processors": 1,
+                "line_size_bytes": 64,
+                "cpuid_0x4_max_ids_sharing": 1,
+                "cpuid_0x1f_domain_lp": null,
+                "sysfs_shared_cpu_count": 1,
+                "reconciliation_source": "SYSFS_GROUND_TRUTH",
+                "legacy_xbyak_bug_detected": false,
+                "legacy_xbyak_per_core_kib": 32
+              },
+              {
+                "level": 3,
+                "cache_type": "UNIFIED",
+                "size_kib": 36608,
+                "shared_by_physical_cores": 24,
+                "shared_by_logical_processors": 24,
+                "line_size_bytes": 64,
+                "cpuid_0x4_max_ids_sharing": 32,
+                "cpuid_0x1f_domain_lp": null,
+                "sysfs_shared_cpu_count": 24,
+                "reconciliation_source": "SYSFS_GROUND_TRUTH",
+                "legacy_xbyak_bug_detected": false,
+                "legacy_xbyak_per_core_kib": 1525.33
+              }
+            ],
+            "isa_extensions": [
+              "sse4_2",
+              "avx2",
+              "fma",
+              "f16c"
+            ]
+          }
+        ],
+        "numa_nodes": [
+          {
+            "numa_node_id": 0,
+            "is_virtual": true,
+            "memory_gib": 96,
+            "hugepages_2mib_total": 0,
+            "logical_processor_count": 24,
+            "attached_core_groups": [
+              "cg-vcpu-skx"
+            ]
+          },
+          {
+            "numa_node_id": 1,
+            "is_virtual": true,
+            "memory_gib": 96,
+            "hugepages_2mib_total": 0,
+            "logical_processor_count": 24,
+            "attached_core_groups": [
+              "cg-vcpu-skx"
+            ]
+          }
+        ],
+        "numa_distance_matrix": [
+          [
+            10,
+            21
+          ],
+          [
+            21,
+            10
+          ]
+        ],
+        "virtualization": {
+          "hypervisor_detected": true,
+          "hypervisor_vendor": "VMware ESXi (generic guest interface)",
+          "vnuma_alignment": "MISALIGNED_WARNING",
+          "cpu_feature_mask_status": "EVC_MASKED",
+          "evc_baseline": "Haswell/Broadwell compatibility mask (illustrative)",
+          "cpuid_advertised_features": [
+            "sse4_2",
+            "avx2",
+            "fma",
+            "f16c"
+          ],
+          "os_enabled_features": [
+            "sse4_2",
+            "avx2",
+            "fma",
+            "f16c"
+          ],
+          "masked_features": [
+            "avx512f",
+            "avx512bw",
+            "avx512vl",
+            "sha_ni"
+          ],
+          "vpmu_probe": {
+            "status": "COULD_NOT_LOOK",
+            "cpuid_0xa_version": 0,
+            "general_counters": 0,
+            "perf_event_paranoid": 4,
+            "positive_control": {
+              "probe_name": "cpuid_hypervisor_leaf_0x40000000",
+              "control_metric": "hypervisor_bit_and_leaf_present",
+              "observed_value": true,
+              "passed": true,
+              "note": "CPUID probe succeeded and confirmed hypervisor leaf; vPMU counters withheld by hypervisor policy."
+            }
+          }
+        },
+        "probe_envelope": {
+          "status": "FOUND",
+          "count": 48,
+          "error_reason": null,
+          "poison_sentinel_checked": true,
+          "positive_control": {
+            "probe_name": "sysfs_cpu_online_list",
+            "control_metric": "vcpus_enumerated",
+            "observed_value": 48,
+            "passed": true,
+            "note": "48 vCPUs enumerated across 2 virtual sockets (unique pairs=48 vs legacy max core_id+1=24)."
+          }
+        }
+      },
+      "pcie_devices": [
+        {
+          "device_ref": "pci-vnic-0",
+          "bdf": "0000:0b:00.0",
+          "vendor_device": "15ad:07b0",
+          "class_label": "ETH_NIC",
+          "driver": "vmxnet3",
+          "numa_node_id": null,
+          "numa_node_sysfs_unknown": true,
+          "max_link": {
+            "generation": 3,
+            "width_lanes": 1
+          },
+          "current_link": {
+            "generation": 3,
+            "width_lanes": 1
+          },
+          "link_downgraded": false,
+          "iommu_group": null,
+          "iommu_mode": "DISABLED",
+          "acs_blocks_p2p": null,
+          "sriov_capable": false,
+          "sriov_num_vfs": 0,
+          "sriov_max_vfs": 0
+        }
+      ],
+      "intra_node_p2p_links": [],
+      "accelerators": [],
+      "network_interfaces": [
+        {
+          "nic_id": "nic-vnic-10g-0",
+          "device_ref": "pci-vnic-0",
+          "transport_class": "VIRTUAL_NIC",
+          "l2_segment": "seg-roce-25g-a",
+          "link_speed_gbps": 10,
+          "mtu_bytes": 1500,
+          "xdp_native_supported": false,
+          "mptcp_eligible": true,
+          "rlimit_memlock": {
+            "soft_mib": 64,
+            "hard_mib": 64,
+            "unlimited": false,
+            "ibv_reg_mr_probe_ok": false
+          },
+          "rdma": null,
+          "usbc_dbc": null,
+          "probe_envelope": {
+            "status": "FOUND_NONE",
+            "count": 0,
+            "error_reason": null,
+            "poison_sentinel_checked": false,
+            "positive_control": {
+              "probe_name": "ibv_devices_plus_netdev_control",
+              "control_metric": "non_rdma_netdevs_seen",
+              "observed_value": 2,
+              "passed": true,
+              "note": "RDMA HCAs=0 verified while netlink enumerated loopback + vmxnet3; default RLIMIT_MEMLOCK=64 MiB blocks large pinned MRs."
+            }
+          }
+        }
+      ],
+      "driver_errata": [
+        {
+          "erratum_id": "err-evc-masked-avx512-shani",
+          "component": "HYPERVISOR",
+          "status": "ACTIVE",
+          "severity": "MEDIUM",
+          "upstream_ref": null,
+          "summary": "Guest runs on Skylake-SP silicon stepping but hypervisor EVC compatibility mask hides AVX-512 and SHA-NI; vPMU counters unavailable.",
+          "trigger_condition": "Binary or scheduler assumes ISA capabilities from CPUID signature/model instead of guest CPUID+XCR0 flags.",
+          "mitigation": "Schedule AVX2-only kernels, disable hardware SHA-NI expectations, and mark PMU telemetry COULD_NOT_LOOK."
+        },
+        {
+          "erratum_id": "err-guest-memlock-64mib",
+          "component": "RDMA_ROCE",
+          "status": "ACTIVE",
+          "severity": "MEDIUM",
+          "upstream_ref": null,
+          "summary": "Default systemd/PAM RLIMIT_MEMLOCK=64 MiB blocks large pinned DMA buffers if RDMA or io_uring fixed buffers are added.",
+          "trigger_condition": "Pinned registration >64 MiB under default user/service limits.",
+          "mitigation": "Keep node on TCP path unless RDMA HCA is attached and LimitMEMLOCK=infinity is stamped."
+        }
+      ],
+      "empirical_roofline": null,
+      "fingerprints": {
+        "hardware_fp": "b152bc7cbb26a921844040f2c2cebb7c6784d20d3f50f5732ce1c48ca724b314",
+        "firmware_fp": "f03de32b7e1e587c40dd07ab39ea73b64874592c1dc3c3d9b2e0fad2931c8d2c",
+        "software_fp": "7cb19f29adf0af84273b8c30151282be34b432f0c314d7771fdfeeb7d4d9bdd8",
+        "topology_fp": "54736785ebb57e3a4b7380552a4d426c1fbd3c6375a2d5e0541213698b52eb64",
+        "roofline_fp": null
+      }
+    }
+  ],
+  "inter_node_links": [
+    {
+      "link_id": "link-edge-gpu-tcp",
+      "src_node_id": "node-edge-01",
+      "src_nic_id": "nic-eth-0",
+      "dst_node_id": "node-gpu-01",
+      "dst_nic_id": "nic-roce-25g-0",
+      "transport": "TCP_ETHERNET",
+      "l2_adjacent": false,
+      "mtu_match": false,
+      "effective_mtu_bytes": 1500,
+      "rocev2_gid_compatible": false,
+      "memlock_ready": false,
+      "reachability_status": "DEGRADED_MTU_MISMATCH",
+      "payload_ladder": [
+        {
+          "payload_kib": 4,
+          "goodput_gib_s": 0.08,
+          "goodput_gbps": 0.69,
+          "rtt_p50_us": 145,
+          "rtt_p99_us": 410
+        },
+        {
+          "payload_kib": 1024,
+          "goodput_gib_s": 0.25,
+          "goodput_gbps": 2.15,
+          "rtt_p50_us": 4100,
+          "rtt_p99_us": 5200
+        }
+      ],
+      "probe_envelope": {
+        "status": "FOUND",
+        "count": 1,
+        "error_reason": null,
+        "poison_sentinel_checked": false,
+        "positive_control": {
+          "probe_name": "path_mtu_df_probe",
+          "control_metric": "df_1500_ok_vs_9000_frag_needed",
+          "observed_value": 1500,
+          "passed": true,
+          "note": "DF-bit probe confirmed 1500B path ceiling despite 9000B MTU on destination RoCE NIC."
+        }
+      }
+    },
+    {
+      "link_id": "link-gpu-virt-tcp-fallback",
+      "src_node_id": "node-gpu-01",
+      "src_nic_id": "nic-roce-25g-0",
+      "dst_node_id": "node-virt-01",
+      "dst_nic_id": "nic-vnic-10g-0",
+      "transport": "TCP_ETHERNET",
+      "l2_adjacent": true,
+      "mtu_match": false,
+      "effective_mtu_bytes": 1500,
+      "rocev2_gid_compatible": false,
+      "memlock_ready": false,
+      "reachability_status": "REACHABLE_TCP_ONLY",
+      "payload_ladder": [
+        {
+          "payload_kib": 4,
+          "goodput_gib_s": 0.14,
+          "goodput_gbps": 1.2,
+          "rtt_p50_us": 92,
+          "rtt_p99_us": 230
+        },
+        {
+          "payload_kib": 65536,
+          "goodput_gib_s": 1.09,
+          "goodput_gbps": 9.36,
+          "rtt_p50_us": 58600,
+          "rtt_p99_us": 62100
+        }
+      ],
+      "probe_envelope": {
+        "status": "FOUND",
+        "count": 1,
+        "error_reason": null,
+        "poison_sentinel_checked": false,
+        "positive_control": {
+          "probe_name": "rdma_vs_tcp_fallback_check",
+          "control_metric": "tcp_echo_rtt_measured",
+          "observed_value": 92,
+          "passed": true,
+          "note": "Destination lacks RDMA HCA and memlock>64 MiB; Relay selects TCP_ETHERNET clamped to 1500B MTU."
+        }
+      }
+    },
+    {
+      "link_id": "link-gpu-virt-rdma-blocked",
+      "src_node_id": "node-gpu-01",
+      "src_nic_id": "nic-roce-25g-0",
+      "dst_node_id": "node-virt-01",
+      "dst_nic_id": "nic-vnic-10g-0",
+      "transport": "ROCEV2_RDMA",
+      "l2_adjacent": true,
+      "mtu_match": false,
+      "effective_mtu_bytes": 1500,
+      "rocev2_gid_compatible": false,
+      "memlock_ready": false,
+      "reachability_status": "BLOCKED_MEMLOCK",
+      "payload_ladder": [],
+      "probe_envelope": {
+        "status": "FOUND_NONE",
+        "count": 0,
+        "error_reason": null,
+        "poison_sentinel_checked": false,
+        "positive_control": {
+          "probe_name": "src_rocev2_gid_table_control",
+          "control_metric": "src_usable_rocev2_gids",
+          "observed_value": 2,
+          "passed": true,
+          "note": "Source RoCEv2 GIDs (indices 1,3) confirmed live while peer reported 0 RDMA HCAs and 64 MiB memlock cap."
+        }
+      }
+    },
+    {
+      "link_id": "link-edge-gpu-usbc-planned",
+      "src_node_id": "node-edge-01",
+      "src_nic_id": "nic-usbc-0",
+      "dst_node_id": "node-gpu-01",
+      "dst_nic_id": "nic-roce-25g-0",
+      "transport": "USB_C_XHCI_DBC",
+      "l2_adjacent": false,
+      "mtu_match": false,
+      "effective_mtu_bytes": 1500,
+      "rocev2_gid_compatible": null,
+      "memlock_ready": false,
+      "reachability_status": "UNREACHABLE",
+      "payload_ladder": [],
+      "probe_envelope": {
+        "status": "FOUND_NONE",
+        "count": 0,
+        "error_reason": null,
+        "poison_sentinel_checked": false,
+        "positive_control": {
+          "probe_name": "usbc_dbc_bfd_peer_probe",
+          "control_metric": "local_xhci_dbc_netdev_up",
+          "observed_value": true,
+          "passed": true,
+          "note": "Local USB-C DbC superframe v5 interface exists, but destination lacks USB-C DbC peer endpoint."
+        }
+      }
+    }
+  ],
+  "cluster_topology_fp": "c513073d6802f8814e1fb207dde705f72cd3d1a517ff034a934b44774e8a53d3"
+}
