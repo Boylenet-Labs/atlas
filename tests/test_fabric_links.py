@@ -212,7 +212,8 @@ def test_n1_non_pci_and_ancestor_walk_netdevs(tmp_path: object, monkeypatch: obj
     (usb_pci / "vendor").write_text("0x8086\n", encoding="utf-8")
     (usb_pci / "device").write_text("0x7ec0\n", encoding="utf-8")
     (usb_pci / "class").write_text("0x0c0330\n", encoding="utf-8")
-    eth_u = sys_net / "enx000102030405"
+    # Explicitly locally-administered IEEE 02 dummy MAC prefix.
+    eth_u = sys_net / "enx02005e005301"
     eth_u.mkdir()
     (eth_u / "device").symlink_to(usb_dev)
     (eth_u / "mtu").write_text("1500\n", encoding="utf-8")
