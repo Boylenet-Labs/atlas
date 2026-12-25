@@ -41,6 +41,9 @@ dev = [
 [project.scripts]
 atlas = "atlas.cli:main"
 
+[project.entry-points."boylenet.ecosystem.v1"]
+boylenet-atlas = "atlas.ecosystem:get_capability"
+
 [tool.setuptools]
 packages = ["atlas", "atlas.data", "atlas.probes"]
 
