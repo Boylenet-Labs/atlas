@@ -11,6 +11,7 @@ Portable, strictly validated hardware capability, topology reconciliation, and O
   - `fabric_links.py`: Pure parsers for `rdma link show`, `ibv_devinfo -v` (RoCEv2 GID v1/v2 classification stripping raw GID/IP bytes), `RLIMIT_MEMLOCK`, USB-C `xhci_dbc` (tying hardware CRC32C to CPU `sse4_2`), `ip -j link` (dropping MAC addresses), and pairwise inter-node capability links with anonymous IDs (`node_a`, `node_b`, ...).
   - `sanitizer.py`: Mandatory Rule 116 OPSEC sanitizer and leak scanner stripping/hashing private IPv4/IPv6 addresses, partial LAN octets, internal hostnames, MACs, GPU UUIDs, serial numbers, local user paths, credentials, and non-noreply emails before emitting `PUBLIC_SANITIZED` manifests.
 - **Drift diff & NFD export**: `atlas diff` classifies capability, masking, ABI/loader, topology, thermal, errata, and >5% roofline changes. `atlas export-nfd` emits a read-only Kubernetes NFD label and DRA `ResourceSlice` preview.
+- **Thermal-power capability envelopes (`atlas/thermal_power_envelope.py`)**: Pure-stdlib, advisory-only (`advisory_only=True`, `live_hardware_writes=0`), frozen-dataclass RAPL CPU and GPU thermal-power profiles (`CpuRaplProfile`, `GpuThermalPowerProfile`, `HardwareCapabilityEnvelope`, schema `boylenet.atlas.thermal_power_envelope.v1`) with fail-closed invariant validation, anti-forgery checks across `dataclasses.replace()` and strict RFC 8259 JSON, deterministic SHA-256 fingerprinting, a sanitized commercial reference SKU catalog, and portable `export_for_grid_simulation()` output with zero coupling to sibling repositories.
 
 ## Non-Goals (v0.1)
 
@@ -34,6 +35,11 @@ atlas diff baseline.json candidate.json --json
 
 # Export Kubernetes NFD labels & DRA preview
 atlas export-nfd examples/sample_heterogeneous_cluster.json --out nfd_preview.json
+
+# Emit, validate, and export sanitized thermal-power capability envelopes
+atlas envelope catalog --out reference_envelope.json
+atlas envelope validate reference_envelope.json --json
+atlas envelope export-grid --file reference_envelope.json --cooling-ceiling-w 300 --out grid_export.json
 ```
 
 ## Development Checks
